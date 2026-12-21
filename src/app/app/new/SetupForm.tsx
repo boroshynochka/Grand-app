@@ -52,15 +52,18 @@ export function SetupForm({ defaultStart }: { defaultStart: string }) {
           </select>
           <p className="mt-1 text-xs text-slate-500">За цей час податки бізнесу мають покрити суму гранту.</p>
         </div>
-        <div>
-          <label className="label" htmlFor="startMonth">Місяць початку проєкту</label>
-          <input className="input" type="month" id="startMonth" name="startMonth" defaultValue={defaultStart} required />
-        </div>
         <fieldset>
           <legend className="label">Форма бізнесу {type === "start" && "(після отримання гранту)"}</legend>
           <div className="space-y-2 text-sm">
             <label className="flex items-center gap-2"><input type="radio" name="legalForm" value="fop" checked={legal === "fop"} onChange={() => setLegal("fop")} /> ФОП</label>
             <label className="flex items-center gap-2"><input type="radio" name="legalForm" value="company" checked={legal === "company"} onChange={() => setLegal("company")} /> Юридична особа (ТОВ тощо)</label>
+          </div>
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            <p>
+              Для започаткування справи ФОП або ТОВ реєструють після рішення про грант. ФОП простіше відкрити й вести, і він може обрати 1, 2 або 3 групу
+              єдиного податку. ТОВ підходить, якщо засновників кілька; йому доступні лише 3 група або загальна система оподаткування. Від форми залежать
+              податки в розрахунку.
+            </p>
           </div>
         </fieldset>
         <div>
@@ -72,18 +75,8 @@ export function SetupForm({ defaultStart }: { defaultStart: string }) {
                 <option key={t} value={t}>{TAX_SYSTEM_LABEL[t]}</option>
               ))}
           </select>
-        </div>
-        <div className="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700 sm:col-span-2 sm:grid-cols-2">
-          <div>
-            <p className="mb-1 font-semibold">Форма бізнесу</p>
-            <p>
-              Для започаткування справи ФОП або ТОВ реєструють після рішення про грант. ФОП простіше відкрити й вести, і він може обрати 1, 2 або 3 групу
-              єдиного податку. ТОВ підходить, якщо засновників кілька; йому доступні лише 3 група або загальна система оподаткування. Від форми залежать
-              податки в розрахунку.
-            </p>
-          </div>
-          <div>
-            <p className="mb-1 font-semibold">Система оподаткування (цифри на 2027 рік)</p>
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            <p className="mb-1 font-semibold">Цифри на 2027 рік</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>1 група: лише ФОП, без працівників, роздрібний продаж на ринку або побутові послуги населенню, дохід до 1 594 182 грн на рік. Податок 369 грн на місяць.</li>
               <li>2 група: лише ФОП, до 10 працівників, послуги й продаж населенню та платникам єдиного податку, дохід до 7 961 364 грн. Податок 1 909 грн на місяць.</li>
@@ -95,6 +88,10 @@ export function SetupForm({ defaultStart }: { defaultStart: string }) {
               за строк проєкту мають покрити суму гранту, тому система впливає на те, чи пройде план перевірку.
             </p>
           </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="startMonth">Місяць початку проєкту</label>
+          <input className="input" type="month" id="startMonth" name="startMonth" defaultValue={defaultStart} required />
         </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="vatPayer" checked={vat} onChange={(e) => setVat(e.target.checked)} /> Зареєстрований платник ПДВ на дату подання заяви (+20% до гранту)
