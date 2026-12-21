@@ -25,14 +25,15 @@ function SproutPaths() {
 /** Wordmark: the sprout stands in for the letter Г, followed by "рантик" in Nunito Black. */
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-3" aria-label="Грантик">
+    <Link href="/" className="flex items-end gap-3" aria-label="Грантик">
       <svg viewBox="0 0 270 122" className="h-12 w-auto" aria-hidden="true">
         <SproutPaths />
         <text x="42" y="102" fontFamily="Nunito, Verdana, sans-serif" fontWeight="900" fontSize="60" fill={BRAND}>
           рантик
         </text>
       </svg>
-      <span className="hidden border-l border-slate-300 pl-3 text-base text-slate-600 md:inline">Ваш бізнес-план за годину, без консультантів</span>
+      {/* Bottom-aligned so the tagline shares the baseline of "рантик". */}
+      <span className="mb-px hidden text-base leading-6 text-slate-600 md:inline">Ваш бізнес-план за годину, без консультантів</span>
     </Link>
   );
 }
