@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Грант-план
 
-## Getting Started
+Веб-застосунок, який допомагає підприємцям в Україні підготувати бізнес-план для гранту «Власна справа»
+(постанова КМУ № 738 зі змінами № 616) на офіційному шаблоні `_БП_грант_власна_справа_приклад_2026.xlsx`.
 
-First, run the development server:
+Версія 1 — «сервіс 2»: план пишеться разом із ШІ через питання, файли й коментарі. Безкоштовно, без оплати й голосу.
+
+## Що вміє
+
+- **Налаштування проєкту:** тип (започаткування / масштабування), строк 24/36/60 міс., форма бізнесу, система оподаткування, підстави для збільшення гранту, сума. Застосунок одразу показує дозволений максимум.
+- **Питання і файли:** 30 питань у 6 блоках (зі списку питань для заявника) і файли: PDF, фото, Excel, Word, текст. Персональних даних не питаємо.
+- **Раунди уточнень:** ШІ показує готовність інформації, чого бракує, і ставить до 5 нових питань (до 8 раундів).
+- **Чернетка:** ШІ пропонує припущення (ціни, обсяги, витрати, інвестиції, посади), а **код** розкладає їх по місяцях, рахує податки за 2027 рік, залишок коштів, прибуток, окупність, ROI, IRR і точку беззбитковості. Потім ШІ пише тексти всіх полів «Бізнес плану» з цими числами.
+- **Перевірки програми** (у коді): сума в межах Порядку, інвестплан = сума гранту, витрати гранту в 1–3 місяцях, ліміти за напрямами п. 7, нові робочі місця, від’ємний залишок, податки покривають грант, ліміти доходу груп єдиного податку, заповнені поля.
+- **Перегляд і коментарі:** обидві вкладки в браузері, коментарі до полів, інвестплану, посад і рядків P&L; 3 раунди доопрацювання з ШІ; ручне редагування тексту.
+- **Експорт:** офіційний шаблон Excel з заповненими білими клітинками (формули та довідники збережено; блок «Загальні відомості» заявник заповнює сам) і PDF-підсумок із питаннями для співбесіди.
+- **Ліміти:** один проєкт на обліковий запис, місячний ліміт витрат на ШІ (`AI_MONTHLY_CAP_USD`), сторінка адміністратора з вартістю ШІ за проєктами.
+
+Розрахунок «Прибутки та збитки» в застосунку збігається з формулами шаблону: це перевірено перерахунком експортованих файлів у LibreOffice для трьох демо-бізнесів.
+
+> Шаблон має в рядках 66–67 вкладки «Прибутки та збитки» формули, що повторно додають податки до «Податку на прибуток». Застосунок записує в ці рядки значення (0 для ФОП), як у заповненому зразку.
+
+## Запуск локально
+
+Потрібен Node.js 22.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # за бажанням додайте ANTHROPIC_API_KEY
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Без `ANTHROPIC_API_KEY` застосунок працює в демо-режимі: замість ШІ план заповнюється прикладом вигаданого бізнесу.
+Без `DATABASE_URL` створюється локальна база в `./.data`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Перевірки:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test               # розрахунки і перевірки на 3 демо-бізнесах
+npm run typecheck
+npm run verify:demos   # пише out/*.xlsx і out/*.pdf для демо
+```
 
-## Learn More
+## Розгортання (Vercel + Supabase)
 
-To learn more about Next.js, take a look at the following resources:
+1. **Supabase:** створіть проєкт у регіоні ЄС (Frankfurt). Скопіюйте рядок підключення *Transaction pooler* у `DATABASE_URL`. Таблиці створяться самі під час першого запиту.
+2. **Claude API:** створіть ключ на console.anthropic.com і задайте `ANTHROPIC_API_KEY`. Встановіть ліміт витрат і в самій консолі Anthropic.
+3. **Vercel:** імпортуйте репозиторій, задайте змінні з `.env.example`. Створення чернетки займає 2–4 хвилини, тому потрібна тривалість функцій до 300 секунд (Fluid compute, увімкнено за замовчуванням).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Структура
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Шлях | Що там |
+|---|---|
+| `templates/bp-2026.xlsx` | Офіційний порожній шаблон. Новий шаблон — замінити файл і оновити `src/lib/template/fields.ts` |
+| `src/lib/rules.ts` | Правила програми, ліміти, ставки податків 2027 |
+| `src/lib/ai/knowledge.ts` | База знань для ШІ і **типові причини відмов** — доповнюйте з власного досвіду |
+| `src/lib/questions.ts` | Питання для заявника |
+| `src/lib/plan/` | Розрахунок P&L по місяцях, показники, перевірки |
+| `src/lib/export/` | Excel у шаблон і PDF-підсумок |
+| `src/lib/ai/` | Виклики Claude (Opus 5.5), облік вартості, демо-режим |
+| `src/lib/demo/` | Три вигадані демо-бізнеси |
 
-## Deploy on Vercel
+## Дані та приватність
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Персональні дані не збираються; блок «Загальні відомості» заявник заповнює в Excel сам.
+- Заповнений зразок із реальними даними **не** використовується в застосунку і не потрапляє в репозиторій.
+- Користувач може видалити проєкт або обліковий запис у «Налаштуваннях». Адміністратор видаляє проєкти без змін понад 90 днів.
+- Текст умов і політики конфіденційності — чернетка, її має перевірити юрист перед запуском.

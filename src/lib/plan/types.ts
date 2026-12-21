@@ -52,8 +52,8 @@ export const ProductSchema = z.object({
   unitCost: z.number().describe("Прямі змінні витрати на одиницю (сировина, товар для перепродажу, матеріали), грн. 0 якщо немає"),
   unitsFirstMonth: z.number().describe("Кількість продажів у перший місяць продажів"),
   unitsTarget: z.number().describe("Кількість продажів на місяць після виходу на плановий обсяг"),
-  salesStartMonth: z.number().int().describe("Номер місяця проєкту, з якого починаються продажі (1 = перший місяць)"),
-  rampMonths: z.number().int().describe("За скільки місяців обсяг зростає від першого до планового"),
+  salesStartMonth: z.number().describe("Номер місяця проєкту, з якого починаються продажі (1 = перший місяць)"),
+  rampMonths: z.number().describe("За скільки місяців обсяг зростає від першого до планового"),
   seasonality: z
     .array(z.number())
     .describe("12 коефіцієнтів сезонності для календарних місяців січень…грудень (1 = звичайний місяць). Порожній масив, якщо сезонності немає"),
@@ -65,8 +65,8 @@ export const MonthlyCostSchema = z.object({
   row: MonthlyCostRow.describe("Рядок вкладки «Прибутки та збитки»"),
   description: z.string().describe("Що це за витрата"),
   amount: z.number().describe("Сума на місяць, грн"),
-  startMonth: z.number().int().describe("З якого місяця проєкту"),
-  endMonth: z.number().int().describe("До якого місяця включно; 0 = до кінця строку"),
+  startMonth: z.number().describe("З якого місяця проєкту"),
+  endMonth: z.number().describe("До якого місяця включно; 0 = до кінця строку"),
   growthPerYear: z.number().describe("Зростання на рік, частка (0.05 = 5%)"),
 });
 export type MonthlyCost = z.infer<typeof MonthlyCostSchema>;
@@ -75,7 +75,7 @@ export const InvestmentSchema = z.object({
   name: z.string().describe("Стаття витрат: назва, модель або характеристики"),
   category: z.enum(SPEND_CATEGORY_IDS).describe("Категорія за п. 7 Порядку"),
   amount: z.number().describe("Сума, грн"),
-  month: z.number().int().describe("Місяць проєкту, коли буде витрата (для гранту 1–3)"),
+  month: z.number().describe("Місяць проєкту, коли буде витрата (для гранту 1–3)"),
   funding: z.enum(["grant", "own"]).describe("За рахунок гранту чи власних/залучених коштів"),
   justification: z.string().describe("Обґрунтування: навіщо потрібна, що змінить, джерело ціни"),
 });
@@ -83,9 +83,9 @@ export type Investment = z.infer<typeof InvestmentSchema>;
 
 export const StaffSchema = z.object({
   title: z.string().describe("Посада"),
-  count: z.number().int().describe("Кількість працівників"),
+  count: z.number().describe("Кількість працівників"),
   salary: z.number().describe("Зарплата одного працівника на місяць до оподаткування, грн"),
-  startMonth: z.number().int().describe("З якого місяця проєкту працює (1 для діючих працівників)"),
+  startMonth: z.number().describe("З якого місяця проєкту працює (1 для діючих працівників)"),
   isNew: z.boolean().describe("true = нове робоче місце, створене в межах проєкту"),
   employment: z.enum(["постійна", "сезонна"]).describe("Тривалість зайнятості"),
   reason: z.string().describe("Чому потрібна посада"),
@@ -114,4 +114,31 @@ export interface Draft {
   texts: PlanTexts;
   version: number;
   updatedAt: string;
+  /** Interview preparation for the PDF summary, made for this version. */
+  prep?: { version: number; summary: string; strengths: string[]; weakPoints: string[]; questions: { question: string; answer: string }[] };
+}
+
+/** Cleans AI output: whole months and counts, no negative amounts, 12 seasonality values or none. */
+export function normalizeAssumptions(a: Assumptions, term: number): Assumptions {
+  const month = (m: number, min = 1) => Math.min(term, Math.max(min, Math.round(m || min)));
+  const pos = (n: number) => Math.max(0, Number.isFinite(n) ? n : 0);
+  return {
+    ...a,
+    products: a.products.map((p) => ({
+      ...p,
+      price: pos(p.price),
+      unitCost: pos(p.unitCost),
+      unitsFirstMonth: pos(p.unitsFirstMonth),
+      unitsTarget: pos(p.unitsTarget),
+      salesStartMonth: month(p.salesStartMonth),
+      rampMonths: Math.max(1, Math.round(p.rampMonths || 1)),
+      seasonality: p.seasonality?.length === 12 ? p.seasonality.map((x) => pos(x)) : [],
+    })),
+    otherIncomeMonthly: pos(a.otherIncomeMonthly),
+    monthlyCosts: a.monthlyCosts.map((c) => ({ ...c, amount: pos(c.amount), startMonth: month(c.startMonth), endMonth: c.endMonth > 0 ? month(c.endMonth) : 0 })),
+    investments: a.investments.map((x) => ({ ...x, amount: pos(x.amount), month: month(x.month) })),
+    staff: a.staff.map((s) => ({ ...s, count: Math.max(1, Math.round(s.count || 1)), salary: pos(s.salary), startMonth: month(s.startMonth) })),
+    ownerSalary: pos(a.ownerSalary),
+    openingCash: pos(a.openingCash),
+  };
 }

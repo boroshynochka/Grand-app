@@ -68,6 +68,7 @@ export async function buildWorkbook(setup: ProjectSetup, draft: Draft, pnl: Pnl,
       cell.value = value;
     }
     cell.alignment = { ...(cell.alignment ?? {}), wrapText: true, vertical: "top" };
+    fitRowHeight(bp, cell.row, String(cell.value), 130);
   }
 
   // Investment plan.
@@ -117,7 +118,17 @@ function fillInvestments(ws: ExcelJS.Worksheet, rows: number[], items: Draft["as
       const c = ws.getCell(`${col}${row}`);
       c.alignment = { ...(c.alignment ?? {}), wrapText: true, vertical: "top" };
     }
+    fitRowHeight(ws, Number(row), it.name, 60);
+    fitRowHeight(ws, Number(row), it.justification, 60);
   });
+}
+
+/** Merged cells don't grow in Excel, so set the row height from the text length. */
+function fitRowHeight(ws: ExcelJS.Worksheet, row: number | string, text: string, charsPerLine: number) {
+  const lines = text.split("\n").reduce((s, p) => s + Math.max(1, Math.ceil(p.length / charsPerLine)), 0);
+  const needed = Math.min(409, lines * 16 + 6);
+  const r = ws.getRow(Number(row));
+  if (!r.height || r.height < needed) r.height = needed;
 }
 
 function round2(n: number) {

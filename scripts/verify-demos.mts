@@ -8,6 +8,7 @@ import { computeMetrics } from "../src/lib/plan/metrics";
 import { runChecks } from "../src/lib/plan/checks";
 import { financialFacts } from "../src/lib/plan/financialTexts";
 import { buildWorkbook } from "../src/lib/export/excel";
+import { buildSummaryPdf } from "../src/lib/export/pdf";
 
 const outDir = process.argv[2] ?? "out";
 await mkdir(outDir, { recursive: true });
@@ -21,6 +22,7 @@ for (const d of DEMOS) {
   const buf = await buildWorkbook(d.setup, draft, pnl, m);
   const file = path.join(outDir, `${d.id}.xlsx`);
   await writeFile(file, buf);
+  await writeFile(path.join(outDir, `${d.id}.pdf`), await buildSummaryPdf(d.title, d.setup, draft, m, checks, { summary: d.summary, strengths: [], weakPoints: [], questions: [] }));
   const T = d.setup.term;
   summary[d.id] = {
     endCash: pnl.rows[78][T - 1], cumTax: pnl.rows[71][T - 1], obligationLeft: pnl.rows[50][T - 1],
