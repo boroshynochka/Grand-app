@@ -38,6 +38,19 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </div>
         </section>
 
+        <section className="grid gap-4 pb-12 sm:grid-cols-3">
+          {[
+            ["1. Питання", "Тип проєкту, строк, сума гранту, а далі — про ідею, клієнтів, ціни, витрати і команду. Можна додати файли: рахунки, прайси, фото, старий план."],
+            ["2. Чернетка", "ШІ пише тексти полів простою мовою, а застосунок сам розкладає цифри по місяцях, рахує податки, окупність, IRR і точку беззбитковості."],
+            ["3. Перевірка і Excel", "Ви переглядаєте обидві вкладки, коментуєте поля і клітинки, ШІ доопрацьовує. Потім завантажуєте офіційний шаблон і PDF-підсумок для співбесіди."],
+          ].map(([t, d]) => (
+            <div key={t} className="card">
+              <h3 className="mb-2 font-semibold text-brand">{t}</h3>
+              <p className="text-sm text-slate-600">{d}</p>
+            </div>
+          ))}
+        </section>
+
         <section className="mb-12 rounded-xl bg-brand-light p-6 text-sm text-slate-700">
           <h2 className="mb-2 font-semibold text-brand">Важливо знати</h2>
           <ul className="list-disc space-y-1 pl-5">
