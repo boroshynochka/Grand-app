@@ -53,8 +53,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           ))}
         </section>
 
-        <section className="mb-12 rounded-xl bg-brand-light p-6 text-sm text-slate-700">
-          <h2 className="mb-2 font-semibold text-brand">Важливо знати</h2>
+        <section className="mb-12 rounded-xl bg-brand-light p-6 text-base text-slate-700">
+          <h2 className="mb-2 text-lg font-semibold text-brand">Важливо знати</h2>
           <ul className="list-disc space-y-1 pl-5">
             <li>Ми не питаємо персональних даних. Блок «Загальні відомості» (ПІБ, код, адреса, контакти) ви заповните самі в Excel.</li>
             <li>Застосунок готує документи, але не гарантує отримання гранту. Рішення ухвалює Державний центр зайнятості.</li>
