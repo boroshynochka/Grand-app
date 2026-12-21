@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-comfortaa), system-ui, sans-serif;
+  --font-sans: Verdana, Geneva, "DejaVu Sans", sans-serif;
   --color-brand: #14365d;
   --color-brand-light: #e8eef6;
   --color-accent: #f2b705;
