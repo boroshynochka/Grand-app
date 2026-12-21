@@ -6,6 +6,7 @@ import type { QuestionBlock } from "@/lib/questions";
 import type { InterviewRound } from "@/lib/db/schema";
 import { FormMessage } from "@/components/FormMessage";
 import { SubmitButton } from "@/components/SubmitButton";
+import { DraftWaiting } from "@/components/DraftWaiting";
 
 export function QuestionsForm(props: {
   blocks: QuestionBlock[];
@@ -17,9 +18,9 @@ export function QuestionsForm(props: {
   draftsLeft: number;
   roundsLeft: number;
 }) {
-  const [saveState, save] = useActionState<ActionState, FormData>(saveAnswersAction, {});
-  const [roundState, round] = useActionState<ActionState, FormData>(interviewAction, {});
-  const [draftState, draft] = useActionState<ActionState, FormData>(draftAction, {});
+  const [saveState, save, saving] = useActionState<ActionState, FormData>(saveAnswersAction, {});
+  const [roundState, round, checking] = useActionState<ActionState, FormData>(interviewAction, {});
+  const [draftState, draft, drafting] = useActionState<ActionState, FormData>(draftAction, {});
   const pct = Math.round((props.answered / props.total) * 100);
   const [toggles, setToggles] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(props.blocks.filter((b) => b.toggle).map((b) => [b.toggle!.id, props.answers[b.toggle!.id] === "так"])),
@@ -28,6 +29,7 @@ export function QuestionsForm(props: {
 
   return (
     <form action={save} className="space-y-4">
+      {drafting && <DraftWaiting />}
       <p className="rounded-lg bg-brand-light p-4 text-sm text-slate-700">
         Якщо не знаєте відповіді або сумніваєтеся, нічого страшного. Так і напишіть або залиште поле порожнім. Відповісти можна пізніше, а ШІ підкаже, чого бракує.
       </p>
@@ -119,11 +121,11 @@ export function QuestionsForm(props: {
       })}
 
       <div className="card sticky bottom-4 flex flex-wrap items-center gap-3 shadow-lg">
-        <SubmitButton className="btn-secondary" pendingText="Зберігаємо…">Зберегти</SubmitButton>
-        <SubmitButton className="btn-secondary" formAction={round} pendingText="ШІ аналізує відповіді…">
+        <SubmitButton className="btn-secondary" pending={saving} pendingText="Зберігаємо…">Зберегти</SubmitButton>
+        <SubmitButton className="btn-secondary" formAction={round} pending={checking} pendingText="ШІ аналізує відповіді…">
           Перевірити, чого бракує
         </SubmitButton>
-        <SubmitButton className="btn-primary" formAction={draft} pendingText="Пишемо план, це займе 2–4 хвилини…">
+        <SubmitButton className="btn-primary" formAction={draft} pending={drafting} pendingText="Пишемо план, це займе 2–4 хвилини…">
           {props.hasDraft ? "Створити чернетку заново" : "Створити чернетку плану"}
         </SubmitButton>
         <p className="text-xs text-slate-500">

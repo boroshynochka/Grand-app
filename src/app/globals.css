@@ -32,3 +32,37 @@ body {
 @utility card {
   @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm;
 }
+
+/* Typing cat shown while a plan draft is written (src/components/DraftWaiting.tsx). */
+@keyframes cat-paw {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes cat-tail {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(14deg); }
+}
+@keyframes cat-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes cat-nod {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(3deg); }
+}
+@keyframes cat-dot {
+  0%, 20% { opacity: 0; }
+  40%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.cat-paw-a, .cat-paw-b { transform-box: fill-box; animation: cat-paw 0.32s ease-in-out infinite; }
+.cat-paw-b { animation-delay: 0.16s; }
+.cat-tail { transform-box: view-box; transform-origin: 58px 118px; animation: cat-tail 1.6s ease-in-out infinite; }
+.cat-eyes { transform-box: fill-box; transform-origin: center; animation: cat-blink 3.5s infinite; }
+.cat-head { transform-box: view-box; transform-origin: 80px 86px; animation: cat-nod 0.64s ease-in-out infinite; }
+.cat-dot { animation: cat-dot 1.5s infinite; }
+.cat-dot-2 { animation-delay: 0.25s; }
+.cat-dot-3 { animation-delay: 0.5s; }
+@media (prefers-reduced-motion: reduce) {
+  .cat-paw-a, .cat-paw-b, .cat-tail, .cat-eyes, .cat-head, .cat-dot { animation: none; }
+}
