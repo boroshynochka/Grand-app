@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { CheckPlanButton } from "@/components/CheckPlanButton";
 import { DEMOS } from "@/lib/demo";
 import { currentUser } from "@/lib/auth";
 
@@ -16,7 +17,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           ) : (
             <>
               <Link href="/login" className="btn-secondary">Увійти</Link>
-              <Link href="/register" className="btn-primary">Почати безкоштовно</Link>
+              <Link href="/register" className="btn-primary">Створити новий</Link>
             </>
           )}
         </nav>
@@ -34,7 +35,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             перевірить ліміти програми і віддасть готовий Excel-файл.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href={user ? "/app" : "/register"} className="btn-primary px-6 py-3 text-base">Почати безкоштовно</Link>
+            <Link href={user ? "/app" : "/register"} className="btn-primary px-6 py-3 text-base">Створити новий</Link>
+            <CheckPlanButton className="btn-secondary px-6 py-3 text-base" />
           </div>
         </section>
 
