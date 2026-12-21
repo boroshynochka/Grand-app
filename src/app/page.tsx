@@ -30,29 +30,24 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             Бізнес-план для гранту на офіційному шаблоні — разом із ШІ
           </h1>
           <p className="mt-5 max-w-2xl text-lg text-slate-600">
-            Відповідайте на прості питання, завантажте рахунки й нотатки. Застосунок напише вкладку «Бізнес план», порахує «Прибутки та збитки» по місяцях,
+            Відповідайте на прості питання, завантажте рахунки й нотатки. Застосунок напише вкладку «Бізнес план» та «Прибутки та збитки»,
             перевірить ліміти програми і віддасть готовий Excel-файл.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={user ? "/app" : "/register"} className="btn-primary px-6 py-3 text-base">Почати безкоштовно</Link>
-            <a href="#how" className="btn-secondary px-6 py-3 text-base">Як це працює</a>
           </div>
         </section>
 
-        <section id="how" className="grid gap-4 pb-12 sm:grid-cols-3">
-          {[
-            ["1. Питання", "Тип проєкту, строк, сума гранту, а далі — про ідею, клієнтів, ціни, витрати і команду. Можна додати файли: рахунки, прайси, фото, старий план."],
-            ["2. Чернетка", "ШІ пише тексти полів простою мовою, а застосунок сам розкладає цифри по місяцях, рахує податки, окупність, IRR і точку беззбитковості."],
-            ["3. Перевірка і Excel", "Ви переглядаєте обидві вкладки, коментуєте поля і клітинки, ШІ доопрацьовує. Потім завантажуєте офіційний шаблон і PDF-підсумок для співбесіди."],
-          ].map(([t, d]) => (
-            <div key={t} className="card">
-              <h3 className="mb-2 font-semibold text-brand">{t}</h3>
-              <p className="text-sm text-slate-600">{d}</p>
-            </div>
-          ))}
+        <section className="mb-12 rounded-xl bg-brand-light p-6 text-sm text-slate-700">
+          <h2 className="mb-2 font-semibold text-brand">Важливо знати</h2>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Ми не питаємо персональних даних. Блок «Загальні відомості» (ПІБ, код, адреса, контакти) ви заповните самі в Excel.</li>
+            <li>Застосунок готує документи, але не гарантує отримання гранту. Рішення ухвалює Державний центр зайнятості.</li>
+            <li>У першій версії — безкоштовно, один проєкт на обліковий запис.</li>
+          </ul>
         </section>
 
-        <section className="pb-12">
+        <section className="pb-16">
           <h2 className="mb-4 text-xl font-bold">Приклади планів</h2>
           <p className="mb-4 text-sm text-slate-600">Вигадані бізнеси, щоб побачити результат. Після реєстрації будь-який із них можна відкрити як демо.</p>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -63,15 +58,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               </div>
             ))}
           </div>
-        </section>
-
-        <section className="mb-16 rounded-xl bg-brand-light p-6 text-sm text-slate-700">
-          <h2 className="mb-2 font-semibold text-brand">Важливо знати</h2>
-          <ul className="list-disc space-y-1 pl-5">
-            <li>Ми не питаємо персональних даних. Блок «Загальні відомості» (ПІБ, код, адреса, контакти) ви заповните самі в Excel.</li>
-            <li>Застосунок готує документи, але не гарантує отримання гранту. Рішення ухвалює Державний центр зайнятості.</li>
-            <li>У першій версії — безкоштовно, один проєкт на обліковий запис.</li>
-          </ul>
         </section>
       </main>
 

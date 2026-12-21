@@ -110,11 +110,7 @@ export async function createProjectAction(_: ActionState, form: FormData): Promi
     redirect("/app/project");
   }
 
-  for (const k of ["eligible", "noOpenApplication"]) {
-    if (form.get(k) !== "on") return { error: "Підтвердьте умови участі в програмі." };
-  }
   const type = form.get("type") === "scale" ? "scale" : "start";
-  if (type === "scale" && form.get("notStateOwned") !== "on") return { error: "Масштабування доступне лише для приватного бізнесу." };
   const term = Number(form.get("term"));
   if (![24, 36, 60].includes(term)) return { error: "Оберіть строк проєкту." };
   const legalForm = form.get("legalForm") === "company" ? "company" : "fop";

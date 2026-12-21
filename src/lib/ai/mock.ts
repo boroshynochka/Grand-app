@@ -3,7 +3,7 @@
 
 import "server-only";
 import { DEMOS, demoById } from "../demo";
-import { QUESTION_BLOCKS } from "../questions";
+import { QUESTION_BLOCKS, visibleQuestions } from "../questions";
 import { buildPnl } from "../plan/pnl";
 import { computeMetrics } from "../plan/metrics";
 import { financialFacts } from "../plan/financialTexts";
@@ -12,7 +12,7 @@ import type { Comment, InterviewRound, Project } from "../db/schema";
 import type { Prep, RevisionResult } from "./steps";
 
 export function mockInterview(p: Project): InterviewRound {
-  const all = QUESTION_BLOCKS.flatMap((b) => b.questions);
+  const all = QUESTION_BLOCKS.flatMap((b) => visibleQuestions(b, p.answers));
   const answered = all.filter((q) => p.answers[q.id]?.trim()).length;
   const readiness = Math.round((answered / all.length) * 100);
   const n = p.rounds.length + 1;

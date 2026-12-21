@@ -12,6 +12,8 @@ export interface QuestionBlock {
   title: string;
   intro: string;
   questions: Question[];
+  /** Optional yes/no switch shown at the top of the block; questions not in alwaysShow appear only when it is on. */
+  toggle?: { id: string; label: string; alwaysShow: string[] };
 }
 
 export const QUESTION_BLOCKS: QuestionBlock[] = [
@@ -21,14 +23,10 @@ export const QUESTION_BLOCKS: QuestionBlock[] = [
     intro: "Розкажіть своїми словами, що ви робитимете. Пишіть просто, як розповідали б знайомому.",
     questions: [
       { id: "4.1", text: "У чому ваша ідея у двох-трьох реченнях? Чим вона відрізняється від того, що вже є поруч?" },
-      { id: "4.0", text: "Якщо бізнес уже працює: чим займаєтеся, з якого року, які результати зараз?", hint: "Для нового бізнесу напишіть «новий». Чи є у вас досвід у цій сфері?" },
-      { id: "4.2", text: "Яка головна мета проєкту? Що зміниться після отримання гранту?" },
+      { id: "4.0", text: "Якщо бізнес уже працює: чим займаєтеся, з якого року, які результати зараз?", hint: "Для нового бізнесу напишіть «новий» і вкажіть, який досвід маєте у цій сфері." },
       { id: "4.3", text: "Що саме ви продаватимете? Перелічіть товари або послуги." },
       { id: "4.4", text: "Хто ваші клієнти: вік, де живуть, чим займаються, що для них важливо?" },
       { id: "4.5", text: "Хто ваші конкуренти поруч і які в них ціни?" },
-      { id: "4.6", text: "Як ви встановлюєте ціни? Назвіть ціну кожного основного товару чи послуги." },
-      { id: "4.7", text: "Що зміниться для клієнтів і громади завдяки проєкту?" },
-      { id: "4.8", text: "Чи є вплив на довкілля, добрий чи поганий? Що ви робите з відходами, енергією?" },
     ],
   },
   {
@@ -55,6 +53,7 @@ export const QUESTION_BLOCKS: QuestionBlock[] = [
     id: "team",
     title: "Команда та робочі місця",
     intro: "Лише посади і зарплати. Імена працівників не потрібні.",
+    toggle: { id: "7.0", label: "Я планую наймати працівників протягом строку бізнес-плану", alwaysShow: ["7.5"] },
     questions: [
       { id: "7.1", text: "Скільки людей працює у вас зараз? Їхні посади і зарплата на місяць до оподаткування." },
       { id: "7.2", text: "Скільки нових робочих місць ви створите і в якому місяці?" },
@@ -88,6 +87,12 @@ export const QUESTION_BLOCKS: QuestionBlock[] = [
     ],
   },
 ];
+
+/** Questions that apply given the answers (hides hiring questions when the applicant does not plan to hire). */
+export function visibleQuestions(b: QuestionBlock, answers: Record<string, string>) {
+  if (!b.toggle || answers[b.toggle.id] === "так") return b.questions;
+  return b.questions.filter((q) => b.toggle!.alwaysShow.includes(q.id));
+}
 
 export const ALL_QUESTIONS = QUESTION_BLOCKS.flatMap((b) => b.questions.map((q) => ({ ...q, block: b.title })));
 

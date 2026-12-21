@@ -203,10 +203,14 @@ function ChecksPanel({ checks }: { checks: Check[] }) {
 }
 
 function CommentThread({ target, comments, compact }: { target: string; comments: CommentView[]; compact?: boolean }) {
-  const [openForm, setOpenForm] = useState(false);
+  const [openForm, setOpenForm] = useState(!compact);
+  const [formKey, setFormKey] = useState(0);
   const [state, add] = useActionState<ActionState, FormData>(async (s: ActionState, f: FormData) => {
     const r = await addCommentAction(s, f);
-    if (r.ok) setOpenForm(false);
+    if (r.ok) {
+      if (compact) setOpenForm(false);
+      setFormKey((k) => k + 1);
+    }
     return r;
   }, {});
   return (
@@ -233,12 +237,13 @@ function CommentThread({ target, comments, compact }: { target: string; comments
         </div>
       ))}
       {openForm ? (
-        <form action={add} className="space-y-2">
+        <form key={formKey} action={add} className="space-y-2">
           <input type="hidden" name="target" value={target} />
-          <textarea name="text" rows={2} className="input text-xs" placeholder="Що змінити? Наприклад: «ціна кави 50 грн, а не 55»" autoFocus maxLength={2000} />
+          {!compact && <label className="text-xs font-medium text-slate-600" htmlFor={`c-${target}`}>💬 Коментар для ШІ</label>}
+          <textarea id={`c-${target}`} name="text" rows={2} className="input text-xs" placeholder="Що змінити? Наприклад: «ціна кави 50 грн, а не 55»" autoFocus={compact} maxLength={2000} />
           <div className="flex gap-2">
-            <SubmitButton className="btn-primary px-3 py-1 text-xs">Додати</SubmitButton>
-            <button type="button" className="btn-ghost text-xs" onClick={() => setOpenForm(false)}>Скасувати</button>
+            <SubmitButton className="btn-primary px-3 py-1 text-xs">Додати коментар</SubmitButton>
+            {compact && <button type="button" className="btn-ghost text-xs" onClick={() => setOpenForm(false)}>Скасувати</button>}
           </div>
           <FormMessage state={state} />
         </form>
@@ -266,7 +271,7 @@ function FieldCard({ field, comments }: { field: FieldView; comments: CommentVie
           {field.financial && <p className="text-xs text-slate-500">Цифри взято з розрахунку «Прибутки та збитки».</p>}
         </div>
         {field.editable && !editing && (
-          <button type="button" className="btn-ghost text-xs" onClick={() => setEditing(true)}>
+          <button type="button" className="btn-secondary shrink-0 px-4 py-2 text-sm" onClick={() => setEditing(true)}>
             ✎ Редагувати
           </button>
         )}

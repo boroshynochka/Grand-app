@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { AI_FIELDS, AI_FIELD_IDS, FINANCIAL_FIELD_IDS } from "../template/fields";
-import { ALL_QUESTIONS, QUESTION_BLOCKS } from "../questions";
+import { ALL_QUESTIONS, QUESTION_BLOCKS, visibleQuestions } from "../questions";
 import { AssumptionsSchema, normalizeAssumptions, type Assumptions, type Draft, type PlanTexts, type ProjectSetup } from "../plan/types";
 import { BONUSES, PROJECT_TYPE_LABEL, SPEND_CATEGORIES, TAX_SYSTEM_LABEL, TERM_LABEL, maxGrant } from "../rules";
 import { buildPnl, fmt } from "../plan/pnl";
@@ -35,9 +35,10 @@ export function setupText(s: ProjectSetup): string {
 function answersText(p: Project): string {
   const parts: string[] = [];
   for (const b of QUESTION_BLOCKS) {
-    const lines = b.questions
+    const lines = visibleQuestions(b, p.answers)
       .map((q) => (p.answers[q.id]?.trim() ? `Питання: ${q.text}\nВідповідь: ${p.answers[q.id].trim()}` : null))
       .filter(Boolean);
+    if (b.toggle) lines.unshift(`${b.toggle.label}: ${p.answers[b.toggle.id] === "так" ? "так" : "ні, наймання не планується"}`);
     if (lines.length) parts.push(`### ${b.title}\n${lines.join("\n\n")}`);
   }
   p.rounds.forEach((r, i) => {

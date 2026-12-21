@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { draftAction, interviewAction, saveAnswersAction, type ActionState } from "@/app/actions";
 import type { QuestionBlock } from "@/lib/questions";
 import type { InterviewRound } from "@/lib/db/schema";
@@ -21,9 +21,17 @@ export function QuestionsForm(props: {
   const [roundState, round] = useActionState<ActionState, FormData>(interviewAction, {});
   const [draftState, draft] = useActionState<ActionState, FormData>(draftAction, {});
   const pct = Math.round((props.answered / props.total) * 100);
+  const [toggles, setToggles] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(props.blocks.filter((b) => b.toggle).map((b) => [b.toggle!.id, props.answers[b.toggle!.id] === "так"])),
+  );
+  const shown = (b: QuestionBlock) => b.questions.filter((q) => !b.toggle || toggles[b.toggle.id] || b.toggle.alwaysShow.includes(q.id));
 
   return (
     <form action={save} className="space-y-4">
+      <p className="rounded-lg bg-brand-light p-4 text-sm text-slate-700">
+        Якщо не знаєте відповіді або сумніваєтеся, нічого страшного. Так і напишіть або залиште поле порожнім. Відповісти можна пізніше, а ШІ підкаже, чого бракує.
+      </p>
+
       <div className="card">
         <div className="mb-2 flex items-center justify-between text-sm">
           <span>Відповіді на основні питання</span>
@@ -39,12 +47,26 @@ export function QuestionsForm(props: {
           <summary className="flex cursor-pointer list-none items-center justify-between">
             <span className="font-semibold">{i + 1}. {b.title}</span>
             <span className="text-xs text-slate-500">
-              {b.questions.filter((q) => props.answers[q.id]?.trim()).length}/{b.questions.length}
+              {shown(b).filter((q) => props.answers[q.id]?.trim()).length}/{shown(b).length}
             </span>
           </summary>
           <p className="mt-2 text-sm text-slate-600">{b.intro}</p>
+          {b.toggle && (
+            <label className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm font-medium">
+              <input type="hidden" name={`q:${b.toggle.id}`} value="ні" />
+              <input
+                type="checkbox"
+                name={`q:${b.toggle.id}`}
+                value="так"
+                className="mt-0.5"
+                checked={!!toggles[b.toggle.id]}
+                onChange={(e) => setToggles((t) => ({ ...t, [b.toggle!.id]: e.target.checked }))}
+              />
+              {b.toggle.label}
+            </label>
+          )}
           <div className="mt-4 space-y-4">
-            {b.questions.map((q) => (
+            {shown(b).map((q) => (
               <div key={q.id}>
                 <label className="label" htmlFor={`q-${q.id}`}>{q.text}</label>
                 {q.hint && <p className="mb-1 text-xs text-slate-500">{q.hint}</p>}

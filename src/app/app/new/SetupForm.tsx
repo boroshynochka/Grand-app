@@ -22,20 +22,12 @@ export function SetupForm({ defaultStart }: { defaultStart: string }) {
     <form action={action} className="space-y-6">
       <section className="card space-y-4">
         <h2 className="font-semibold">Умови участі</h2>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="eligible" required className="mt-1" />
-          Я громадянин(-ка) України віком від 18 років (або бізнес, яким я керую, зареєстрований в Україні).
-        </label>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="noOpenApplication" required className="mt-1" />
-          У мене немає іншої відкритої заявки на цей грант або грант для ветеранів.
-        </label>
-        {type === "scale" && (
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name="notStateOwned" required className="mt-1" />
-            Бізнес приватний: не належить до державного чи комунального сектору.
-          </label>
-        )}
+        <p className="text-sm text-slate-600">Ці умови обов’язкові для участі в програмі. Перевірте, що ви їм відповідаєте:</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>Ви громадянин(-ка) України віком від 18 років (або бізнес, яким ви керуєте, зареєстрований в Україні).</li>
+          <li>У вас немає іншої відкритої заявки на цей грант або на грант для ветеранів.</li>
+          {type === "scale" && <li>Бізнес приватний: не належить до державного чи комунального сектору.</li>}
+        </ul>
       </section>
 
       <section className="card grid gap-5 sm:grid-cols-2">

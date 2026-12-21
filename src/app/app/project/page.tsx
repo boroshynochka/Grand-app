@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getProject, listFiles, LIMITS } from "@/lib/service";
-import { QUESTION_BLOCKS } from "@/lib/questions";
+import { QUESTION_BLOCKS, visibleQuestions } from "@/lib/questions";
 import { PROJECT_TYPE_LABEL, TERM_LABEL, maxGrant } from "@/lib/rules";
 import { fmt } from "@/lib/plan/pnl";
 import { QuestionsForm } from "./QuestionsForm";
@@ -15,8 +15,9 @@ export default async function ProjectPage() {
   const p = await getProject(user.id);
   if (!p) redirect("/app/new");
   const files = await listFiles(p.id);
-  const total = QUESTION_BLOCKS.reduce((s, b) => s + b.questions.length, 0);
-  const answered = QUESTION_BLOCKS.flatMap((b) => b.questions).filter((q) => p.answers[q.id]?.trim()).length;
+  const shown = QUESTION_BLOCKS.flatMap((b) => visibleQuestions(b, p.answers));
+  const total = shown.length;
+  const answered = shown.filter((q) => p.answers[q.id]?.trim()).length;
   const s = p.setup;
 
   return (
@@ -52,7 +53,7 @@ export default async function ProjectPage() {
           <FilesPanel files={files.map((f) => ({ id: f.id, name: f.name, size: f.size, mime: f.mime }))} />
           <div className="card text-sm text-slate-600">
             <h3 className="mb-2 font-semibold text-slate-900">Порада</h3>
-            <p>Пишіть як є, коротко і з цифрами. Не вказуйте ПІБ, код, адресу і телефон: блок «Загальні відомості» ви заповните самі в Excel.</p>
+            <p>Пишіть як є, коротко і з цифрами. Не вказуйте ПІБ, код, адресу і контакти: блок «Загальні відомості» ви заповните самі в Excel.</p>
           </div>
         </aside>
       </div>
