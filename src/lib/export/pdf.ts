@@ -3,10 +3,10 @@
 import PDFDocument from "pdfkit";
 import path from "node:path";
 import { PROJECT_TYPE_LABEL, TAX_SYSTEM_LABEL, TERM_LABEL } from "../rules";
-import { AI_FIELDS } from "../template/fields";
+import { PLAN_FIELDS, SECTIONS } from "../template/fields";
 import type { Check } from "../plan/checks";
 import type { Metrics } from "../plan/metrics";
-import { fmt } from "../plan/pnl";
+import { ROW_LABELS, TOTAL_ROWS, VIEW_ROWS, fmt, type Pnl } from "../plan/pnl";
 import { monthName } from "../plan/dates";
 import type { Draft, ProjectSetup } from "../plan/types";
 
@@ -20,15 +20,20 @@ export interface PrepData {
   questions: { question: string; answer: string }[];
 }
 
-const pct = (x: number | null) => (x === null ? "—" : `${fmt(x * 100, 1)}%`);
-
-export async function buildSummaryPdf(title: string, setup: ProjectSetup, draft: Draft, m: Metrics, checks: Check[], prep: PrepData): Promise<Buffer> {
-  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `Підсумок бізнес-плану: ${title}` } });
+function startDoc(title: string) {
+  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: title } });
   doc.registerFont("r", FONT);
   doc.registerFont("b", FONT_BOLD);
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+  return { doc, done };
+}
+
+const pct = (x: number | null) => (x === null ? "—" : `${fmt(x * 100, 1)}%`);
+
+export async function buildSummaryPdf(title: string, setup: ProjectSetup, draft: Draft, m: Metrics, checks: Check[], prep: PrepData): Promise<Buffer> {
+  const { doc, done } = startDoc(`Підсумок бізнес-плану: ${title}`);
 
   const h1 = (t: string) => doc.font("b").fontSize(18).fillColor("#14365d").text(t).moveDown(0.4);
   const h2 = (t: string) => {
@@ -101,15 +106,110 @@ export async function buildSummaryPdf(title: string, setup: ProjectSetup, draft:
     });
   }
 
-  doc.addPage();
-  h1("Текст бізнес-плану");
-  for (const f of AI_FIELDS) {
-    const t = draft.texts[f.id];
-    if (!t) continue;
-    if (doc.y > 720) doc.addPage();
-    doc.font("b").fontSize(10.5).fillColor("#14365d").text(f.label).moveDown(0.1);
-    p(t);
+  p("Повний текст плану — у файлі «Бізнес-план (PDF)» або в Excel.");
+
+  doc.end();
+  return done;
+}
+
+const BALANCE_ROWS = new Set([50, 71, 76, 78]);
+
+/** The full plan as PDF: every "Бізнес план" field, the budget, the staff and the P&L by year. */
+export async function buildPlanPdf(title: string, setup: ProjectSetup, draft: Draft, pnl: Pnl, m: Metrics): Promise<Buffer> {
+  const { doc, done } = startDoc(`Бізнес-план: ${title}`);
+  const h2 = (t: string) => {
+    if (doc.y > 700) doc.addPage();
+    doc.moveDown(0.6).font("b").fontSize(13).fillColor("#14365d").text(t, 50).moveDown(0.3);
+  };
+  const p = (t: string) => doc.font("r").fontSize(10).fillColor("#222").text(t, 50, undefined, { width: 495 }).moveDown(0.3);
+
+  doc.font("b").fontSize(18).fillColor("#14365d").text(title).moveDown(0.3);
+  p(`${PROJECT_TYPE_LABEL[setup.type]} · ${TERM_LABEL[setup.term]} · ${monthName(setup.startMonth, 1)} – ${monthName(setup.startMonth, setup.term)}`);
+  p(`${setup.legalForm === "fop" ? "ФОП" : "Юридична особа"}, ${TAX_SYSTEM_LABEL[setup.taxSystem]}, ${setup.vatPayer ? "платник ПДВ" : "неплатник ПДВ"}. Запитувана сума гранту ${fmt(setup.requestedGrant)} грн. Версія ${draft.version}.`);
+  doc.font("r").fontSize(9).fillColor("#8a5a00").text("Блок «Загальні відомості» заповніть самі в Excel-файлі. Для подачі використовуйте Excel на офіційному шаблоні.").moveDown(0.4);
+
+  for (const section of SECTIONS) {
+    const fields = PLAN_FIELDS.filter((f) => f.section === section && draft.texts[f.id]);
+    if (!fields.length) continue;
+    h2(section);
+    for (const f of fields) {
+      if (doc.y > 720) doc.addPage();
+      doc.font("b").fontSize(10.5).fillColor("#14365d").text(f.label, 50).moveDown(0.1);
+      p(draft.texts[f.id]);
+    }
   }
+
+  const table = (cols: { title: string; width: number; align?: "left" | "right" }[], rows: string[][], opts: { bold?: (i: number) => boolean; size?: number; left?: number } = {}) => {
+    const size = opts.size ?? 9;
+    const left = opts.left ?? 50;
+    const header = () => {
+      let x = left;
+      const y = doc.y;
+      doc.font("b").fontSize(size).fillColor("#14365d");
+      cols.forEach((c) => {
+        doc.text(c.title, x, y, { width: c.width - 4, align: c.align ?? "left" });
+        x += c.width;
+      });
+      doc.y = Math.max(doc.y, y + size + 4);
+    };
+    header();
+    rows.forEach((r, i) => {
+      const bottom = doc.page.height - doc.page.margins.bottom - 30;
+      if (doc.y > bottom) {
+        doc.addPage({ size: "A4", layout: doc.page.width > doc.page.height ? "landscape" : "portrait", margin: 40 });
+        header();
+      }
+      const y = doc.y;
+      let x = left;
+      let maxY = y;
+      cols.forEach((c, j) => {
+        doc.font(opts.bold?.(i) ? "b" : "r").fontSize(size).fillColor("#222").text(r[j] ?? "", x, y, { width: c.width - 4, align: c.align ?? "left" });
+        maxY = Math.max(maxY, doc.y);
+        x += c.width;
+      });
+      doc.y = maxY + 2;
+    });
+    doc.x = left;
+  };
+
+  h2("Інвестиційний план");
+  const inv = draft.assumptions.investments;
+  table(
+    [{ title: "Стаття витрат", width: 230 }, { title: "Джерело", width: 70 }, { title: "Місяць", width: 55, align: "right" }, { title: "Сума, грн", width: 140, align: "right" }],
+    [
+      ...inv.map((x) => [x.name, x.funding === "grant" ? "грант" : "власні", String(x.month), fmt(x.amount)]),
+      ["Разом", "", "", fmt(m.totalInvestment)],
+    ],
+    { bold: (i) => i === inv.length },
+  );
+
+  if (draft.assumptions.staff.length) {
+    h2("Працівники");
+    table(
+      [{ title: "Посада", width: 200 }, { title: "Кількість", width: 65, align: "right" }, { title: "Зарплата, грн/міс.", width: 110, align: "right" }, { title: "З місяця", width: 60, align: "right" }, { title: "Нове місце", width: 60 }],
+      draft.assumptions.staff.map((x) => [x.title, String(x.count), fmt(x.salary), String(x.startMonth), x.isNew ? "так" : "ні"]),
+    );
+  }
+
+  // P&L by year on a landscape page.
+  doc.addPage({ size: "A4", layout: "landscape", margin: 40 });
+  doc.font("b").fontSize(14).fillColor("#14365d").text("Прибутки та збитки за роками, грн", 40).moveDown(0.4);
+  const years = Math.ceil(setup.term / 12);
+  const yearVal = (r: number, y: number) => {
+    const vals = pnl.rows[r].slice(y * 12, Math.min((y + 1) * 12, setup.term));
+    return BALANCE_ROWS.has(r) ? vals[vals.length - 1] ?? 0 : vals.reduce((a, b) => a + b, 0);
+  };
+  const labelW = 762 - 85 * (years + 1);
+  table(
+    [{ title: "Показник", width: labelW }, ...Array.from({ length: years }, (_, y) => ({ title: `${y + 1}-й рік`, width: 85, align: "right" as const })), { title: "Разом", width: 85, align: "right" }],
+    VIEW_ROWS.map((r) => [
+      ROW_LABELS[r] ?? `Рядок ${r}`,
+      ...Array.from({ length: years }, (_, y) => fmt(yearVal(r, y))),
+      BALANCE_ROWS.has(r) ? "" : fmt(pnl.rows[r].slice(0, setup.term).reduce((a, b) => a + b, 0)),
+    ]),
+    { bold: (i) => TOTAL_ROWS.has(VIEW_ROWS[i]), size: 8, left: 40 },
+  );
+  doc.moveDown(0.5).font("r").fontSize(8).fillColor("#555").text("Для залишків коштів показано значення на кінець року. Помісячний розрахунок — у файлі Excel.", 40);
 
   doc.end();
   return done;

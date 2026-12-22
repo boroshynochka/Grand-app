@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getProject } from "@/lib/service";
+import { canAddProject } from "@/lib/service";
 import { CheckForm } from "./CheckForm";
 
 export const maxDuration = 300;
 
 export default async function CheckPage() {
   const user = await requireUser();
-  const p = await getProject(user.id);
+  const room = await canAddProject(user);
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -17,14 +17,11 @@ export default async function CheckPage() {
           програми і покаже, що виправити. Далі ви коментуєте поля, а ШІ доопрацьовує план.
         </p>
       </div>
-      {p ? (
+      {!room.ok ? (
         <div className="card space-y-3">
-          <p>У вас уже є проєкт «{p.title}». Один обліковий запис — один проєкт.</p>
-          <p className="text-sm text-slate-600">Щоб перевірити інший план, видаліть поточний проєкт у налаштуваннях.</p>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/app" className="btn-primary">До мого проєкту</Link>
-            <Link href="/app/settings" className="btn-secondary">Налаштування</Link>
-          </div>
+          <p>Ви вже маєте {room.limit} проєкти, це максимум для одного облікового запису.</p>
+          <p className="text-sm text-slate-600">Щоб перевірити ще один план, видаліть непотрібний проєкт.</p>
+          <Link href="/app/projects" className="btn-primary">Мої проєкти</Link>
         </div>
       ) : (
         <CheckForm />

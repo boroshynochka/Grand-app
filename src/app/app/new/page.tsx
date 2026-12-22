@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getProject } from "@/lib/service";
+import { canAddProject } from "@/lib/service";
 import { DEMOS } from "@/lib/demo";
 import { defaultStartMonth } from "@/lib/plan/dates";
 import { SetupForm, DemoButton } from "./SetupForm";
 
 export default async function NewProject() {
   const user = await requireUser();
-  if (await getProject(user.id)) redirect("/app/project");
+  const room = await canAddProject(user);
+  if (!room.ok) redirect("/app/projects");
   return (
     <div className="space-y-8">
       <div>
@@ -17,7 +18,7 @@ export default async function NewProject() {
       <SetupForm defaultStart={defaultStartMonth()} />
       <section className="card">
         <h2 className="font-semibold">Або подивіться демо</h2>
-        <p className="mb-4 mt-1 text-sm text-slate-600">Вигаданий бізнес із готовими відповідями. Демо займає ваш єдиний проєкт; його можна видалити в налаштуваннях і почати свій.</p>
+        <p className="mb-4 mt-1 text-sm text-slate-600">Вигаданий бізнес із готовими відповідями. Демо додається як окремий проєкт; його можна видалити на сторінці «Мої проєкти».</p>
         <div className="grid gap-3 sm:grid-cols-3">
           {DEMOS.map((d) => (
             <div key={d.id} className="rounded-lg border border-slate-200 p-4">

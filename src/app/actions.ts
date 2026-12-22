@@ -10,7 +10,7 @@ import { AiError } from "@/lib/ai/client";
 import { BONUSES, GRANT_LIMITS, maxGrant, type Bonuses } from "@/lib/rules";
 import { AI_FIELD_IDS } from "@/lib/template/fields";
 import { MAX_FILE_BYTES, MAX_FILES, extractText, normalizeMime, ACCEPTED } from "@/lib/files";
-import { applyComments, createProject, editCell, getProject, importPlan, limitsFor, recheckPlan, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
+import { applyComments, canAddProject, createProject, deleteProject, editCell, getProject, importPlan, PROJECT_LIMIT_MESSAGE, selectProject, limitsFor, recheckPlan, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
 import { DEMOS } from "@/lib/demo";
 import type { ProjectSetup } from "@/lib/plan/types";
 
@@ -90,17 +90,26 @@ export async function deleteAccountAction(form: FormData) {
 
 export async function deleteProjectAction(form: FormData) {
   const u = await userOrRedirect();
-  if (form.get("confirm") !== "ВИДАЛИТИ") redirect("/app/settings?error=confirm");
-  const d = await db();
-  await d.delete(schema.projects).where(eq(schema.projects.userId, u.id));
-  redirect("/app/new");
+  const id = String(form.get("projectId") ?? "");
+  if (form.get("confirm") !== "ВИДАЛИТИ") redirect(`/app/projects?error=confirm&id=${encodeURIComponent(id)}`);
+  await deleteProject(u.id, id);
+  redirect((await getProject(u.id)) ? "/app/projects?deleted=1" : "/app/new");
+}
+
+export async function selectProjectAction(form: FormData) {
+  const u = await userOrRedirect();
+  const id = String(form.get("projectId") ?? "");
+  if (!(await selectProject(u.id, id))) redirect("/app/projects");
+  const p = await getProject(u.id);
+  redirect(p?.draft ? "/app/project/plan" : "/app/project");
 }
 
 // ---------- Project setup ----------
 
 export async function createProjectAction(_: ActionState, form: FormData): Promise<ActionState> {
   const u = await userOrRedirect();
-  if (await getProject(u.id)) redirect("/app/project");
+  const room = await canAddProject(u);
+  if (!room.ok) return { error: PROJECT_LIMIT_MESSAGE(room.limit) };
 
   const demoId = String(form.get("demoId") ?? "");
   if (demoId) {
@@ -298,7 +307,7 @@ export async function importPlanAction(_: ActionState, form: FormData): Promise<
   if (!/\.xlsx$/i.test(f.name)) return { error: "Потрібен файл Excel у форматі .xlsx (офіційний шаблон бізнес-плану)." };
   if (f.size > MAX_FILE_BYTES) return { error: "Файл більший за 4 МБ." };
   try {
-    await importPlan(u.id, await f.arrayBuffer());
+    await importPlan(u, await f.arrayBuffer());
   } catch (e) {
     return friendly(e);
   }

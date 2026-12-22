@@ -77,7 +77,8 @@ export function PlanView(props: {
         </div>
         <div className="flex flex-wrap gap-2">
           <a href="/api/export/xlsx" className="btn-primary">Завантажити Excel</a>
-          <a href="/api/export/pdf" className="btn-secondary">Завантажити PDF</a>
+          <a href="/api/export/plan-pdf" className="btn-secondary">Завантажити PDF</a>
+          <a href="/api/export/pdf" className="btn-secondary">Короткий підсумок (PDF)</a>
         </div>
       </div>
 

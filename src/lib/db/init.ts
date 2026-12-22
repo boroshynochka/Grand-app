@@ -15,7 +15,7 @@ create table if not exists sessions (
 );
 create table if not exists projects (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null unique references users(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
   title text not null,
   setup jsonb not null,
   answers jsonb not null default '{}'::jsonb,
@@ -63,4 +63,7 @@ create index if not exists ai_usage_created_idx on ai_usage(created_at);
 create index if not exists files_project_idx on files(project_id);
 create index if not exists comments_project_idx on comments(project_id);
 alter table comments add column if not exists issue text;
+alter table projects drop constraint if exists projects_user_id_key;
+create index if not exists projects_user_idx on projects(user_id);
+alter table users add column if not exists current_project_id uuid;
 `;

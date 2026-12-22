@@ -6,6 +6,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   isAdmin: boolean("is_admin").notNull().default(false),
+  /** The project the user works on now (one account can have several). */
+  currentProjectId: uuid("current_project_id"),
   consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -26,8 +28,7 @@ export interface InterviewRound {
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
-  // One project per account (version 1 limit).
-  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   setup: jsonb("setup").$type<ProjectSetup>().notNull(),
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),

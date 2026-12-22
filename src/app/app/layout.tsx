@@ -12,6 +12,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <Logo />
           <nav className="flex items-center gap-1 text-sm">
+            <Link href="/app/projects" className="btn-ghost">Мої проєкти</Link>
             <Link href="/app/project" className="btn-ghost">Відповіді</Link>
             <Link href="/app/project/plan" className="btn-ghost">План</Link>
             <Link href="/app/settings" className="btn-ghost">Налаштування</Link>
