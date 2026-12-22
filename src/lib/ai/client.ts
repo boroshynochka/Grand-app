@@ -7,7 +7,7 @@ import { gte, sql } from "drizzle-orm";
 import { db, schema } from "../db";
 
 export const MODELS = {
-  writer: process.env.AI_MODEL_WRITER ?? "claude-opus-5-5",
+  writer: process.env.AI_MODEL_WRITER ?? "claude-sonnet-5-6",
   small: process.env.AI_MODEL_SMALL ?? "claude-haiku-5-5",
 };
 
@@ -17,6 +17,8 @@ const PRICES: Record<string, [number, number, number, number]> = {
   "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
   "claude-opus-4-8": [5, 25, 0.5, 6.25],
   "claude-sonnet-5-5": [2, 10, 0.1, 2.5],
+  "claude-sonnet-5-6": [2, 10, 0.1, 2.5],
+  "claude-opus-5-6": [4, 20, 0.2, 5],
 };
 
 export class AiError extends Error {

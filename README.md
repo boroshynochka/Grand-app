@@ -57,7 +57,7 @@ npm run verify:demos   # пише out/*.xlsx і out/*.pdf для демо
 | `src/lib/questions.ts` | Питання для заявника |
 | `src/lib/plan/` | Розрахунок P&L по місяцях, показники, перевірки |
 | `src/lib/export/` | Excel у шаблон і PDF-підсумок |
-| `src/lib/ai/` | Виклики Claude (Opus 5.5), облік вартості, демо-режим |
+| `src/lib/ai/` | Виклики Claude (Sonnet 5.6), облік вартості, демо-режим |
 | `src/lib/demo/` | Три вигадані демо-бізнеси |
 
 ## Дані та приватність
