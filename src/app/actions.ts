@@ -10,7 +10,7 @@ import { AiError } from "@/lib/ai/client";
 import { BONUSES, GRANT_LIMITS, maxGrant, type Bonuses } from "@/lib/rules";
 import { AI_FIELD_IDS } from "@/lib/template/fields";
 import { MAX_FILE_BYTES, MAX_FILES, extractText, normalizeMime, ACCEPTED } from "@/lib/files";
-import { applyComments, createProject, getProject, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
+import { applyComments, createProject, getProject, limitsFor, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
 import { DEMOS } from "@/lib/demo";
 import type { ProjectSetup } from "@/lib/plan/types";
 
@@ -188,7 +188,7 @@ export async function interviewAction(_: ActionState, form: FormData): Promise<A
   await saveAnswersAction({}, form);
   const p = await projectOrRedirect();
   try {
-    await runInterview(p);
+    await runInterview(p, limitsFor(await userOrRedirect()));
   } catch (e) {
     return friendly(e);
   }
@@ -200,7 +200,7 @@ export async function draftAction(_: ActionState, form: FormData): Promise<Actio
   await saveAnswersAction({}, form);
   const p = await projectOrRedirect();
   try {
-    await runDraft(p);
+    await runDraft(p, limitsFor(await userOrRedirect()));
   } catch (e) {
     return friendly(e);
   }
@@ -231,7 +231,7 @@ export async function deleteCommentAction(form: FormData) {
 export async function applyCommentsAction(): Promise<ActionState> {
   const p = await projectOrRedirect();
   try {
-    await applyComments(p);
+    await applyComments(p, limitsFor(await userOrRedirect()));
   } catch (e) {
     return friendly(e);
   }

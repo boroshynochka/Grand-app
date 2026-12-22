@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getProject, listFiles, LIMITS } from "@/lib/service";
+import { getProject, limitsFor, listFiles } from "@/lib/service";
 import { QUESTION_BLOCKS, visibleQuestions } from "@/lib/questions";
 import { PROJECT_TYPE_LABEL, TERM_LABEL, maxGrant } from "@/lib/rules";
 import { fmt } from "@/lib/plan/pnl";
@@ -46,8 +46,8 @@ export default async function ProjectPage() {
           answered={answered}
           total={total}
           hasDraft={!!p.draft}
-          draftsLeft={LIMITS.drafts - p.draftsMade}
-          roundsLeft={LIMITS.interviewRounds - p.rounds.length}
+          draftsLeft={limitsFor(user).drafts - p.draftsMade}
+          roundsLeft={limitsFor(user).interviewRounds - p.rounds.length}
         />
         <aside className="space-y-4">
           <FilesPanel files={files.map((f) => ({ id: f.id, name: f.name, size: f.size, mime: f.mime }))} />

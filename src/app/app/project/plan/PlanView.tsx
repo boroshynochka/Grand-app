@@ -83,7 +83,7 @@ export function PlanView(props: {
         <div className="text-sm">
           <p className="font-semibold">Коментарі для ШІ: {open.length} нових</p>
           <p className="text-slate-600">
-            Коментуйте поля і рядки нижче, потім натисніть кнопку — ШІ доопрацює план. Залишилось раундів: {props.revisionsLeft} з {props.revisionsTotal}. Текст можна також редагувати вручну.
+            Коментуйте поля і рядки нижче, потім натисніть кнопку — ШІ доопрацює план. {Number.isFinite(props.revisionsLeft) ? `Залишилось раундів: ${props.revisionsLeft} з ${props.revisionsTotal}.` : "Раундів без обмежень."} Текст можна також редагувати вручну.
           </p>
         </div>
         <form action={apply} className="flex flex-col items-end gap-1">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { evaluate, getProject, listComments, LIMITS } from "@/lib/service";
+import { evaluate, getProject, limitsFor, listComments } from "@/lib/service";
 import { BONUSES, PROJECT_TYPE_LABEL, TAX_SYSTEM_LABEL, TERM_LABEL, maxGrant } from "@/lib/rules";
 import { PLAN_FIELDS, SECTIONS } from "@/lib/template/fields";
 import { ROW_LABELS, TOTAL_ROWS, VIEW_ROWS, fmt } from "@/lib/plan/pnl";
@@ -87,8 +87,8 @@ export default async function PlanPage() {
         minCash: fmt(ev.metrics.minCash),
       }}
       comments={comments.map((c) => ({ id: c.id, target: c.target, text: c.text, status: c.status, reply: c.reply, createdAt: c.createdAt.toISOString() }))}
-      revisionsLeft={LIMITS.revisions - p.revisionsUsed}
-      revisionsTotal={LIMITS.revisions}
+      revisionsLeft={limitsFor(user).revisions - p.revisionsUsed}
+      revisionsTotal={limitsFor(user).revisions}
     />
   );
 }

@@ -129,7 +129,7 @@ export function QuestionsForm(props: {
           {props.hasDraft ? "Створити чернетку заново" : "Створити чернетку плану"}
         </SubmitButton>
         <p className="text-xs text-slate-500">
-          Залишилось: уточнень — {props.roundsLeft}, чернеток — {props.draftsLeft}.
+          {Number.isFinite(props.roundsLeft) ? `Залишилось: уточнень — ${props.roundsLeft}, чернеток — ${props.draftsLeft}.` : "Тестовий обліковий запис: без обмежень."}
         </p>
         <div className="basis-full">
           <FormMessage state={draftState.error ? draftState : roundState.error || roundState.ok ? roundState : saveState} />

@@ -10,12 +10,22 @@ import { buildPnl } from "./plan/pnl";
 import { computeMetrics } from "./plan/metrics";
 import { runChecks } from "./plan/checks";
 import type { ProjectSetup } from "./plan/types";
+import { isAdmin } from "./auth";
 
 export const LIMITS = {
   interviewRounds: 8,
   drafts: 2,
   revisions: 3,
 };
+export type Limits = typeof LIMITS;
+
+const UNLIMITED: Limits = { interviewRounds: Infinity, drafts: Infinity, revisions: Infinity };
+
+/** Admins and emails listed in UNLIMITED_EMAILS (for testing) have no per-project AI limits. The monthly AI spend cap still applies. */
+export function limitsFor(u: { email: string; isAdmin: boolean }): Limits {
+  const list = (process.env.UNLIMITED_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return isAdmin(u) || list.includes(u.email.toLowerCase()) ? UNLIMITED : LIMITS;
+}
 
 export async function getProject(userId: string): Promise<Project | null> {
   const d = await db();
@@ -55,16 +65,16 @@ export async function listComments(projectId: string): Promise<Comment[]> {
   return d.select().from(schema.comments).where(eq(schema.comments.projectId, projectId)).orderBy(asc(schema.comments.createdAt));
 }
 
-export async function runInterview(p: Project) {
-  if (p.rounds.length >= LIMITS.interviewRounds) throw new UserError(`Досягнуто ліміту ${LIMITS.interviewRounds} раундів уточнень. Можна переходити до чернетки.`);
+export async function runInterview(p: Project, limits: Limits = LIMITS) {
+  if (p.rounds.length >= limits.interviewRounds) throw new UserError(`Досягнуто ліміту ${LIMITS.interviewRounds} раундів уточнень. Можна переходити до чернетки.`);
   const files = await listFiles(p.id);
   const round = aiEnabled() ? await ai.interviewRound(p, files) : mock.mockInterview(p);
   await updateProject(p.id, { rounds: [...p.rounds, round] });
   return round;
 }
 
-export async function runDraft(p: Project) {
-  if (p.draftsMade >= LIMITS.drafts) throw new UserError(`Чернетку можна створити не більше ${LIMITS.drafts} разів. Вносьте зміни через коментарі.`);
+export async function runDraft(p: Project, limits: Limits = LIMITS) {
+  if (p.draftsMade >= limits.drafts) throw new UserError(`Чернетку можна створити не більше ${LIMITS.drafts} разів. Вносьте зміни через коментарі.`);
   const files = await listFiles(p.id);
   if (aiEnabled() && !p.demoId) {
     const draft = await ai.generateDraft(p, files);
@@ -77,9 +87,9 @@ export async function runDraft(p: Project) {
   }
 }
 
-export async function applyComments(p: Project) {
+export async function applyComments(p: Project, limits: Limits = LIMITS) {
   if (!p.draft) throw new UserError("Спочатку створіть чернетку.");
-  if (p.revisionsUsed >= LIMITS.revisions) throw new UserError(`Використано всі ${LIMITS.revisions} раунди доопрацювання з ШІ. Ви можете редагувати тексти вручну.`);
+  if (p.revisionsUsed >= limits.revisions) throw new UserError(`Використано всі ${LIMITS.revisions} раунди доопрацювання з ШІ. Ви можете редагувати тексти вручну.`);
   const open = (await listComments(p.id)).filter((c) => c.status === "open");
   if (!open.length) throw new UserError("Немає нових коментарів.");
   const files = await listFiles(p.id);
