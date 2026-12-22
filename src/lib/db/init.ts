@@ -62,4 +62,5 @@ create table if not exists ai_usage (
 create index if not exists ai_usage_created_idx on ai_usage(created_at);
 create index if not exists files_project_idx on files(project_id);
 create index if not exists comments_project_idx on comments(project_id);
+alter table comments add column if not exists issue text;
 `;

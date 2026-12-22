@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { evaluate, getProject, limitsFor, listComments } from "@/lib/service";
 import { BONUSES, PROJECT_TYPE_LABEL, TAX_SYSTEM_LABEL, TERM_LABEL, maxGrant } from "@/lib/rules";
 import { PLAN_FIELDS, SECTIONS } from "@/lib/template/fields";
-import { ROW_LABELS, TOTAL_ROWS, VIEW_ROWS, fmt } from "@/lib/plan/pnl";
+import { EDITABLE_ROWS, ROW_LABELS, TOTAL_ROWS, VIEW_ROWS, fmt } from "@/lib/plan/pnl";
 import { monthName } from "@/lib/plan/dates";
 import { PlanView } from "./PlanView";
 
@@ -71,7 +71,11 @@ export default async function PlanPage() {
           total: TOTAL_ROWS.has(r),
           description: ev.pnl.descriptions[r] ?? "",
           values: ev.pnl.rows[r].slice(0, s.term),
-          sum: [76, 78, 71, 50].includes(r) ? null : ev.pnl.rows[r].slice(0, s.term).reduce((a, b) => a + b, 0),
+          sum: [76, 78, 71, 50].includes(r) ? null : ev.pnl.rows[r].slice(0, s.term).reduce((a: number, b: number) => a + b, 0),
+          editable: EDITABLE_ROWS.has(r),
+          edited: Object.keys(p.draft!.cellEdits ?? {})
+            .filter((k) => k.startsWith(`${r}:`))
+            .map((k) => Number(k.split(":")[1])),
         })),
         openingCash: ev.pnl.openingCash,
         notes: p.draft.assumptions.notes,
@@ -86,11 +90,13 @@ export default async function PlanPage() {
         taxes: fmt(ev.metrics.totalTaxes),
         minCash: fmt(ev.metrics.minCash),
       }}
-      comments={comments.map((c) => ({ id: c.id, target: c.target, text: c.text, status: c.status, reply: c.reply, createdAt: c.createdAt.toISOString() }))}
+      comments={comments.map((c) => ({ id: c.id, target: c.target, text: c.text, status: c.status, reply: c.reply, issue: c.issue, createdAt: c.createdAt.toISOString() }))}
       revisionsLeft={limitsFor(user).revisions - p.revisionsUsed}
       revisionsTotal={limitsFor(user).revisions}
       review={p.draft.review}
       imported={!!p.draft.imported}
+      canRecheck={p.draft.review?.version !== p.draft.version}
+      textsStale={!!p.draft.textsStale}
     />
   );
 }

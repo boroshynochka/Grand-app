@@ -2,9 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { AI_FIELDS, AI_FIELD_IDS, FINANCIAL_FIELD_IDS } from "../template/fields";
 import { ALL_QUESTIONS, QUESTION_BLOCKS, visibleQuestions } from "../questions";
-import { AssumptionsSchema, normalizeAssumptions, type Assumptions, type Draft, type ImportedPnl, type PlanTexts, type ProjectSetup, type Review } from "../plan/types";
+import { AssumptionsSchema, normalizeAssumptions, type Assumptions, type Draft, type PlanTexts, type ProjectSetup, type Review } from "../plan/types";
 import { BONUSES, PROJECT_TYPE_LABEL, SPEND_CATEGORIES, TAX_SYSTEM_LABEL, TERM_LABEL, maxGrant } from "../rules";
-import { buildPnl, fmt } from "../plan/pnl";
+import { buildPnl, draftPnl, fmt } from "../plan/pnl";
 import { computeMetrics, type Metrics } from "../plan/metrics";
 import { runChecks, type Check } from "../plan/checks";
 import { financialFacts } from "../plan/financialTexts";
@@ -160,8 +160,10 @@ const TextsSchema = z.object({
   fields: z.array(z.object({ id: z.enum(AI_FIELD_IDS), text: z.string() })),
 });
 
-function calcSummary(p: Project, a: Assumptions, m: Metrics, checks: Check[], imported?: ImportedPnl): string {
-  const pnl = buildPnl(p.setup, a, imported);
+function calcSummary(p: Project, a: Assumptions, m: Metrics, checks: Check[], src?: Pick<Draft, "imported" | "cellEdits">): string {
+  const pnl = buildPnl(p.setup, a, src?.imported, src?.cellEdits);
+  const edits = Object.entries(src?.cellEdits ?? {});
+  const showTable = !!src?.imported || edits.length > 0;
   const facts = financialFacts(p.setup, a, pnl, m);
   const staff = a.staff.map((s) => `${s.title} × ${s.count}, ${fmt(s.salary)} грн, з ${s.startMonth}-го міс., ${s.isNew ? "нове місце" : "діючий"}, ${s.employment}`).join("; ");
   const inv = a.investments.map((x) => `${x.name} — ${fmt(x.amount)} грн, ${x.funding === "grant" ? "грант" : "власні"}, ${x.month}-й міс.`).join("; ");
@@ -171,7 +173,7 @@ ${Object.entries(facts).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 - Посади: ${staff || "немає найманих працівників"}
 - Інвестиції: ${inv}
 - Етапи: старт ${monthName(p.setup.startMonth, 1)}, завершення ${monthName(p.setup.startMonth, p.setup.term)}
-- Перевірки з помилками: ${checks.filter((c) => c.level === "error").map((c) => c.title).join("; ") || "немає"}${imported ? `\n\n${pnlTable(pnl)}` : ""}`;
+- Перевірки з помилками: ${checks.filter((c) => c.level === "error").map((c) => c.title).join("; ") || "немає"}${showTable ? `\n\n${pnlTable(pnl)}` : ""}${edits.length ? `\n- Клітинки, які заявник змінив вручну (рядок:місяць = сума): ${edits.map(([k, v]) => `${k} = ${fmt(v)}`).join("; ")}. Ці значення застосунок підставляє поверх розрахунку, тож не змінюй їх без прохання.` : ""}`;
 }
 
 const TABLE_ROWS: [number, string][] = [
@@ -199,11 +201,11 @@ ${lines.join("\n")}
 - Залишок коштів на кінець строку: ${fmt(pnl.rows[78][pnl.term - 1])}`;
 }
 
-async function writeTexts(p: Project, files: ProjectFile[], a: Assumptions, m: Metrics, checks: Check[], ids: string[], previous?: PlanTexts): Promise<PlanTexts> {
+async function writeTexts(p: Project, files: ProjectFile[], a: Assumptions, m: Metrics, checks: Check[], ids: string[], previous?: PlanTexts, src?: Pick<Draft, "imported" | "cellEdits">): Promise<PlanTexts> {
   const fields = AI_FIELDS.filter((f) => ids.includes(f.id));
   const list = fields.map((f) => `- ${f.id} — «${f.label}»: ${f.hint}`).join("\n");
   const prev = previous ? `\n\nПоточні тексти цих полів (онови цифри, зберігай факти заявника):\n${fields.map((f) => `- ${f.id}: ${previous[f.id] ?? ""}`).join("\n")}` : "";
-  const instruction = `${calcSummary(p, a, m, checks)}
+  const instruction = `${calcSummary(p, a, m, checks, src)}
 
 ## Завдання
 Напиши текст для кожного з полів вкладки «Бізнес план»:
@@ -264,6 +266,8 @@ export interface RevisionResult {
 function targetLabel(t: string) {
   if (t === "investments") return "Інвестиційний план";
   if (t === "staff") return "Посади і зарплати в розрахунку";
+  if (t === "general") return "план загалом";
+  if (t === "pnl") return "«Прибутки та збитки» загалом";
   if (t.startsWith("pnl:")) {
     const [, row, month] = t.split(":");
     return `«Прибутки та збитки», рядок ${row}${month ? `, місяць ${month}` : ""}`;
@@ -273,13 +277,13 @@ function targetLabel(t: string) {
 
 export async function reviseDraft(p: Project, files: ProjectFile[], comments: Comment[]): Promise<RevisionResult> {
   const draft = p.draft!;
-  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
+  const pnl = draftPnl(p.setup, draft);
   const m = computeMetrics(p.setup, draft.assumptions, pnl);
   const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
   const importedNote = draft.imported
     ? "\n\nЦифри цього плану завантажено з файлу заявника, тому products і monthlyCosts у припущеннях порожні. Якщо коментарі вимагають змінити цифри, поверни повні припущення (товари, ціни, обсяги, регулярні витрати, посади), які відтворюють цифри з таблиці вище з урахуванням змін. Тоді застосунок перерахує весь план за новими припущеннями."
     : "";
-  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}${importedNote}
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft)}${importedNote}
 
 ## Поточні припущення (JSON)
 ${JSON.stringify(draft.assumptions)}
@@ -305,12 +309,15 @@ ${comments.map((c) => `- [${c.id}] до ${targetLabel(c.target)}: ${c.text}`).jo
   const texts: PlanTexts = { ...draft.texts };
   for (const f of out.fields) texts[f.id] = f.text.trim();
   let a = draft.assumptions;
-  if (out.assumptions) {
-    a = normalizeAssumptions(out.assumptions, p.setup.term);
-    const pnl2 = buildPnl(p.setup, a);
+  if (out.assumptions) a = normalizeAssumptions(out.assumptions, p.setup.term);
+  const imported = out.assumptions ? undefined : draft.imported;
+  if (out.assumptions || draft.textsStale) {
+    // Numbers changed (by the AI or by hand): rewrite the financial texts from the new calculation.
+    const src = { imported, cellEdits: draft.cellEdits };
+    const pnl2 = buildPnl(p.setup, a, src.imported, src.cellEdits);
     const m2 = computeMetrics(p.setup, a, pnl2);
     const checks2 = runChecks(p.setup, a, texts, pnl2, m2);
-    Object.assign(texts, await writeTexts(p, files, a, m2, checks2, FINANCIAL_FIELD_IDS, texts));
+    Object.assign(texts, await writeTexts(p, files, a, m2, checks2, FINANCIAL_FIELD_IDS, texts, src));
   }
   const replies: Record<string, string> = {};
   for (const r of out.replies) replies[r.commentId] = r.reply;
@@ -321,11 +328,22 @@ ${comments.map((c) => `- [${c.id}] до ${targetLabel(c.target)}: ${c.text}`).jo
       version: draft.version + 1,
       updatedAt: new Date().toISOString(),
       // Once the AI has rebuilt the numbers, the plan no longer uses the uploaded file's rows.
-      imported: out.assumptions ? undefined : draft.imported,
+      imported,
       review: draft.review,
+      cellEdits: draft.cellEdits,
+      textsStale: false,
     },
     replies,
   };
+}
+
+/** After cells were changed by hand: rewrite only the financial texts from the new numbers. */
+export async function refreshFinancialTexts(p: Project, files: ProjectFile[]): Promise<PlanTexts> {
+  const draft = p.draft!;
+  const pnl = draftPnl(p.setup, draft);
+  const m = computeMetrics(p.setup, draft.assumptions, pnl);
+  const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
+  return { ...draft.texts, ...(await writeTexts(p, files, draft.assumptions, m, checks, FINANCIAL_FIELD_IDS, draft.texts, draft)) };
 }
 
 // ---------- Interview preparation for the PDF summary ----------
@@ -340,10 +358,10 @@ export type Prep = z.infer<typeof PrepSchema>;
 
 export async function interviewPrep(p: Project, files: ProjectFile[]): Promise<Prep> {
   const draft = p.draft!;
-  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
+  const pnl = draftPnl(p.setup, draft);
   const m = computeMetrics(p.setup, draft.assumptions, pnl);
   const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
-  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft)}
 
 ## Тексти бізнес-плану
 ${AI_FIELDS.map((f) => `- ${f.label}: ${draft.texts[f.id] ?? ""}`).join("\n")}
@@ -382,11 +400,11 @@ const ReviewSchema = z.object({
 
 export async function reviewPlan(p: Project, files: ProjectFile[]): Promise<Review> {
   const draft = p.draft!;
-  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
+  const pnl = draftPnl(p.setup, draft);
   const m = computeMetrics(p.setup, draft.assumptions, pnl);
   const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
   const problems = checks.filter((c) => c.level !== "ok").map((c) => `- ${c.title}: ${c.message}`).join("\n") || "- немає";
-  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft)}
 
 ## Результати автоматичних перевірок застосунку
 ${problems}

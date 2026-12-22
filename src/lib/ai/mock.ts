@@ -4,7 +4,7 @@
 import "server-only";
 import { DEMOS, demoById } from "../demo";
 import { QUESTION_BLOCKS, visibleQuestions } from "../questions";
-import { buildPnl } from "../plan/pnl";
+import { buildPnl, draftPnl } from "../plan/pnl";
 import { computeMetrics } from "../plan/metrics";
 import { financialFacts } from "../plan/financialTexts";
 import type { Draft } from "../plan/types";
@@ -42,10 +42,18 @@ export function mockDraft(p: Project): Draft {
   };
 }
 
+/** Demo mode: financial texts written by the app from the current numbers. */
+export function mockFinancialTexts(p: Project) {
+  const d = p.draft!;
+  const pnl = draftPnl(p.setup, d);
+  const m = computeMetrics(p.setup, d.assumptions, pnl);
+  return { ...d.texts, ...financialFacts(p.setup, d.assumptions, pnl, m) };
+}
+
 export function mockRevise(p: Project, comments: Comment[]): RevisionResult {
   const d = p.draft!;
   return {
-    draft: { ...d, version: d.version + 1, updatedAt: new Date().toISOString() },
+    draft: { ...d, texts: d.textsStale ? mockFinancialTexts(p) : d.texts, textsStale: false, version: d.version + 1, updatedAt: new Date().toISOString() },
     replies: Object.fromEntries(comments.map((c) => [c.id, "Демо-режим: ШІ не підключено, текст не змінено. Ви можете відредагувати поле вручну."])),
   };
 }
@@ -65,7 +73,7 @@ const SHORT_OK = new Set(["scheduleStart", "scheduleEnd", "breakEven", "location
 /** Demo mode: the check of an uploaded plan is built from the app's own checks and simple text rules, without AI. */
 export function mockReview(p: Project): Review {
   const d = p.draft!;
-  const pnl = buildPnl(p.setup, d.assumptions, d.imported);
+  const pnl = draftPnl(p.setup, d);
   const m = computeMetrics(p.setup, d.assumptions, pnl);
   const checks = runChecks(p.setup, d.assumptions, d.texts, pnl, m);
   const issues: Review["issues"] = [];

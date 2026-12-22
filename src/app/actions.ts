@@ -10,7 +10,7 @@ import { AiError } from "@/lib/ai/client";
 import { BONUSES, GRANT_LIMITS, maxGrant, type Bonuses } from "@/lib/rules";
 import { AI_FIELD_IDS } from "@/lib/template/fields";
 import { MAX_FILE_BYTES, MAX_FILES, extractText, normalizeMime, ACCEPTED } from "@/lib/files";
-import { applyComments, createProject, getProject, importPlan, limitsFor, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
+import { applyComments, createProject, editCell, getProject, importPlan, limitsFor, recheckPlan, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
 import { DEMOS } from "@/lib/demo";
 import type { ProjectSetup } from "@/lib/plan/types";
 
@@ -211,14 +211,53 @@ export async function draftAction(_: ActionState, form: FormData): Promise<Actio
 
 export async function addCommentAction(_: ActionState, form: FormData): Promise<ActionState> {
   const p = await projectOrRedirect();
-  const target = String(form.get("target") ?? "");
-  const text = String(form.get("text") ?? "").trim().slice(0, 2000);
+  let target = String(form.get("target") ?? "");
+  let text = String(form.get("text") ?? "").trim().slice(0, 2000);
+  // A comment on an item of the plan check: the AI gets the item itself plus the applicant's words.
+  const issueKey = String(form.get("issue") ?? "");
+  let issue: string | null = null;
+  if (issueKey) {
+    const review = p.draft?.review;
+    const [stamp, idx] = issueKey.split("#");
+    const item = review && review.createdAt === stamp ? review.issues[Number(idx)] : undefined;
+    if (!item) return { error: "Це зауваження вже неактуальне. Оновіть сторінку." };
+    target = item.target;
+    text = `Зауваження перевірки: ${item.problem} Що зробити: ${item.fix}${text ? ` Коментар заявника: ${text}` : ""}`;
+    issue = issueKey;
+  }
   if (!text) return { error: "Напишіть коментар." };
-  if (!/^(investments|staff|pnl:\d+(:\d+)?|[a-zA-Z]+)$/.test(target)) return { error: "Невідоме поле." };
+  if (!/^(investments|staff|pnl(:\d+(:\d+)?)?|[a-zA-Z]+)$/.test(target)) return { error: "Невідоме поле." };
   const d = await db();
-  await d.insert(schema.comments).values({ projectId: p.id, target, text });
+  if (issue) await d.delete(schema.comments).where(and(eq(schema.comments.projectId, p.id), eq(schema.comments.issue, issue), eq(schema.comments.status, "open")));
+  await d.insert(schema.comments).values({ projectId: p.id, target, text, issue });
   revalidatePath("/app/project/plan");
-  return { ok: "Коментар додано" };
+  return { ok: issue ? "Додано до виправлень з ШІ" : "Коментар додано" };
+}
+
+export async function recheckAction(): Promise<ActionState> {
+  const p = await projectOrRedirect();
+  try {
+    await recheckPlan(p);
+  } catch (e) {
+    return friendly(e);
+  }
+  revalidatePath("/app/project/plan");
+  return { ok: "Перевірку оновлено" };
+}
+
+/** Change one cell of «Прибутки та збитки». An empty value puts back the calculated number. */
+export async function editCellAction(row: number, month: number, raw: string): Promise<ActionState> {
+  const p = await projectOrRedirect();
+  const clean = raw.replace(/\s/g, "").replace(",", ".");
+  const value = clean === "" ? null : Number(clean);
+  if (value !== null && (!Number.isFinite(value) || Math.abs(value) > 1e10)) return { error: "Введіть число." };
+  try {
+    await editCell(p, Number(row), Number(month), value);
+  } catch (e) {
+    return friendly(e);
+  }
+  revalidatePath("/app/project/plan");
+  return { ok: "Збережено" };
 }
 
 export async function deleteCommentAction(form: FormData) {

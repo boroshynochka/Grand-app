@@ -128,6 +128,8 @@ export interface Review {
   summary: string;
   issues: ReviewIssue[];
   createdAt: string;
+  /** Draft version the check was made for. */
+  version?: number;
 }
 
 export interface Draft {
@@ -140,6 +142,10 @@ export interface Draft {
   imported?: ImportedPnl;
   /** Check of an uploaded plan, shown at the top of the plan page. */
   review?: Review;
+  /** Cells of «Прибутки та збитки» changed by hand: key "row:month" (month from 1). */
+  cellEdits?: Record<string, number>;
+  /** Numbers changed by hand since the financial texts were written. */
+  textsStale?: boolean;
   prep?: { version: number; summary: string; strengths: string[]; weakPoints: string[]; questions: { question: string; answer: string }[] };
 }
 

@@ -6,7 +6,7 @@ import { aiEnabled } from "./ai/client";
 import * as ai from "./ai/steps";
 import * as mock from "./ai/mock";
 import { DEMOS, demoById } from "./demo";
-import { buildPnl } from "./plan/pnl";
+import { EDITABLE_ROWS, draftPnl } from "./plan/pnl";
 import { computeMetrics } from "./plan/metrics";
 import { runChecks } from "./plan/checks";
 import type { Draft, ProjectSetup, Review } from "./plan/types";
@@ -77,23 +77,70 @@ export async function runInterview(p: Project, limits: Limits = LIMITS) {
 export async function runDraft(p: Project, limits: Limits = LIMITS) {
   if (p.draftsMade >= limits.drafts) throw new UserError(`Чернетку можна створити не більше ${LIMITS.drafts} разів. Вносьте зміни через коментарі.`);
   const files = await listFiles(p.id);
+  let draft: Draft;
+  let setup = p.setup;
   if (aiEnabled() && !p.demoId) {
-    const draft = await ai.generateDraft(p, files);
-    await updateProject(p.id, { draft, draftsMade: p.draftsMade + 1 });
+    draft = await ai.generateDraft(p, files);
   } else {
     // Demo mode: the plan comes from a made-up demo business.
-    const draft = mock.mockDraft(p);
-    const demo = (p.demoId && demoById(p.demoId)) || DEMOS[0];
-    await updateProject(p.id, { draft, draftsMade: p.draftsMade + 1, setup: demo.setup });
+    draft = mock.mockDraft(p);
+    setup = ((p.demoId && demoById(p.demoId)) || DEMOS[0]).setup;
   }
+  await updateProject(p.id, { draft, draftsMade: p.draftsMade + 1, setup });
+  // The same check as for an uploaded plan, shown at the top of the plan page.
+  const review = await checkPlan({ ...p, setup, draft }, files);
+  await updateProject(p.id, { draft: { ...draft, review } });
+}
+
+/** Check of a plan ("Результат перевірки"): AI when available, otherwise the app's own rules. */
+async function checkPlan(p: Project, files: ProjectFile[]): Promise<Review> {
+  const version = p.draft!.version;
+  if (aiEnabled() && !p.demoId) {
+    try {
+      return { ...(await ai.reviewPlan(p, files)), version };
+    } catch (e) {
+      console.error("review failed", e);
+      return {
+        ...mock.mockReview(p),
+        version,
+        summary: "Не вдалося виконати перевірку ШІ, тому показано лише автоматичні перевірки застосунку. Спробуйте «Перевірити ще раз» пізніше.",
+      };
+    }
+  }
+  return { ...mock.mockReview(p), version };
+}
+
+/** Run the check again for the current version of the plan. */
+export async function recheckPlan(p: Project) {
+  if (!p.draft) throw new UserError("Спочатку створіть чернетку.");
+  if (p.draft.review?.version === p.draft.version) throw new UserError("План не змінювався після останньої перевірки.");
+  const review = await checkPlan(p, await listFiles(p.id));
+  await updateProject(p.id, { draft: { ...p.draft, review } });
+}
+
+/** Change one cell of «Прибутки та збитки» by hand; null puts back the calculated value. */
+export async function editCell(p: Project, row: number, month: number, value: number | null) {
+  if (!p.draft) throw new UserError("Спочатку створіть чернетку.");
+  if (!EDITABLE_ROWS.has(row) || month < 1 || month > p.setup.term) throw new UserError("Цю клітинку змінити не можна.");
+  const cellEdits = { ...(p.draft.cellEdits ?? {}) };
+  const key = `${row}:${month}`;
+  if (value === null) delete cellEdits[key];
+  else cellEdits[key] = Math.round(value * 100) / 100;
+  await updateProject(p.id, { draft: { ...p.draft, cellEdits, textsStale: true, version: p.draft.version + 1, updatedAt: new Date().toISOString() } });
 }
 
 export async function applyComments(p: Project, limits: Limits = LIMITS) {
   if (!p.draft) throw new UserError("Спочатку створіть чернетку.");
   if (p.revisionsUsed >= limits.revisions) throw new UserError(`Використано всі ${LIMITS.revisions} раунди доопрацювання з ШІ. Ви можете редагувати тексти вручну.`);
   const open = (await listComments(p.id)).filter((c) => c.status === "open");
-  if (!open.length) throw new UserError("Немає нових коментарів.");
+  if (!open.length && !p.draft.textsStale) throw new UserError("Немає нових коментарів.");
   const files = await listFiles(p.id);
+  if (!open.length) {
+    // Only numbers changed by hand: refresh the financial texts, no revision round used.
+    const texts = aiEnabled() && !p.demoId ? await ai.refreshFinancialTexts(p, files) : mock.mockFinancialTexts(p);
+    await updateProject(p.id, { draft: { ...p.draft, texts, textsStale: false, version: p.draft.version + 1, updatedAt: new Date().toISOString() } });
+    return;
+  }
   const result = aiEnabled() && !p.demoId ? await ai.reviseDraft(p, files, open) : mock.mockRevise(p, open);
   const d = await db();
   for (const c of open) {
@@ -117,7 +164,7 @@ export async function interviewPrep(p: Project) {
 
 export function evaluate(p: Project) {
   if (!p.draft) return null;
-  const pnl = buildPnl(p.setup, p.draft.assumptions, p.draft.imported);
+  const pnl = draftPnl(p.setup, p.draft);
   const metrics = computeMetrics(p.setup, p.draft.assumptions, pnl);
   const checks = runChecks(p.setup, p.draft.assumptions, p.draft.texts, pnl, metrics);
   return { pnl, metrics, checks };
@@ -140,17 +187,7 @@ export async function importPlan(userId: string, file: ArrayBuffer): Promise<Pro
   const draft: Draft = { assumptions: plan.assumptions, texts: plan.texts, imported: plan.imported, version: 1, updatedAt: new Date().toISOString() };
   let p: Project = { ...created, draft };
   await updateProject(p.id, { draft });
-  let review: Review;
-  if (aiEnabled()) {
-    try {
-      review = await ai.reviewPlan(p, []);
-    } catch (e) {
-      console.error("review failed", e);
-      review = { ...mock.mockReview(p), summary: "Не вдалося виконати перевірку ШІ, тому показано лише автоматичні перевірки застосунку. Спробуйте пізніше або коментуйте поля, щоб ШІ доопрацював план." };
-    }
-  } else {
-    review = mock.mockReview(p);
-  }
+  const review = await checkPlan(p, []);
   p = { ...p, draft: { ...draft, review } };
   await updateProject(p.id, { draft: p.draft });
   return p;

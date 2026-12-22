@@ -3,7 +3,7 @@
 // browser view shows exactly what Excel will calculate.
 
 import { DEPRECIATION_MONTHS, TAX, spendCategory } from "../rules";
-import { COST_ROW_NUMBER, type Assumptions, type ImportedPnl, type ProjectSetup } from "./types";
+import { COST_ROW_NUMBER, type Assumptions, type Draft, type ImportedPnl, type ProjectSetup } from "./types";
 
 export const MONTHS = 60;
 
@@ -105,7 +105,15 @@ export function productPrice(p: Assumptions["products"][number], m: number): num
   return p.price * Math.pow(1 + (p.priceGrowthPerYear || 0), year);
 }
 
-export function buildPnl(setup: ProjectSetup, a: Assumptions, imported?: ImportedPnl): Pnl {
+/** P&L of a saved draft: its assumptions, the uploaded file's rows (if any) and cells changed by hand. */
+export function draftPnl(setup: ProjectSetup, d: Pick<Draft, "assumptions" | "imported" | "cellEdits">): Pnl {
+  return buildPnl(setup, d.assumptions, d.imported, d.cellEdits);
+}
+
+/** Rows a user can change by hand on the «Прибутки та збитки» tab. */
+export const EDITABLE_ROWS = new Set<number>([15, 16, 17, 18, 19, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69]);
+
+export function buildPnl(setup: ProjectSetup, a: Assumptions, imported?: ImportedPnl, edits?: Record<string, number>): Pnl {
   const term = setup.term;
   const rows: Record<number, number[]> = {};
   for (const r of [14, 15, 16, 17, 18, 19, 27, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 52, 53, 54, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 76, 78]) {
@@ -192,6 +200,14 @@ export function buildPnl(setup: ProjectSetup, a: Assumptions, imported?: Importe
     }
     for (const [r, text] of Object.entries(imported.descriptions)) if (text) descriptions[Number(r)] = text;
   }
+  // Cells changed by hand: income, costs and salaries before taxes are worked out from them.
+  const applyEdits = (which: (row: number) => boolean) => {
+    for (const [key, value] of Object.entries(edits ?? {})) {
+      const [row, month] = key.split(":").map(Number);
+      if (which(row) && rows[row] && month >= 1 && month <= term) rows[row][month - 1] = value;
+    }
+  };
+  applyEdits((r) => !TAX_ROWS.includes(r));
 
   for (let m = 1; m <= term; m++) {
     const i = m - 1;
@@ -262,6 +278,8 @@ export function buildPnl(setup: ProjectSetup, a: Assumptions, imported?: Importe
       if (v) rows[r] = Array.from({ length: MONTHS }, (_, i) => (i < term ? v[i] ?? 0 : 0));
     }
   }
+
+  applyEdits((r) => TAX_ROWS.includes(r));
 
   let cumTax = 0;
   let cash = a.openingCash || 0;

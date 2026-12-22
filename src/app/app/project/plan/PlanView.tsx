@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { addCommentAction, applyCommentsAction, deleteCommentAction, editTextAction, type ActionState } from "@/app/actions";
+import { useActionState, useState, useTransition } from "react";
+import { addCommentAction, applyCommentsAction, deleteCommentAction, editCellAction, editTextAction, recheckAction, type ActionState } from "@/app/actions";
 import type { Check } from "@/lib/plan/checks";
 import type { Investment, Review, ReviewIssue, Staff } from "@/lib/plan/types";
 import { DraftWaiting } from "@/components/DraftWaiting";
@@ -15,6 +15,7 @@ interface CommentView {
   text: string;
   status: "open" | "done";
   reply: string | null;
+  issue: string | null;
   createdAt: string;
 }
 interface FieldView {
@@ -32,6 +33,9 @@ interface PnlRowView {
   description: string;
   values: number[];
   sum: number | null;
+  editable: boolean;
+  /** Months (from 1) whose value was changed by hand. */
+  edited: number[];
 }
 
 const nf0 = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 0 });
@@ -53,6 +57,8 @@ export function PlanView(props: {
   revisionsTotal: number;
   review?: Review;
   imported: boolean;
+  canRecheck: boolean;
+  textsStale: boolean;
 }) {
   const [tab, setTab] = useState<"bp" | "pnl">("bp");
   const [applyState, apply, applying] = useActionState<ActionState, FormData>(applyCommentsAction, {});
@@ -83,7 +89,7 @@ export function PlanView(props: {
       </div>
 
       {applying && <DraftWaiting title="ШІ доопрацьовує план…" note="Це займе 1–3 хвилини. Не закривайте сторінку." />}
-      {props.review && <ReviewPanel review={props.review} labels={labels} onShowPnl={() => setTab("pnl")} />}
+      <ReviewPanel review={props.review} labels={labels} comments={props.comments} canRecheck={props.canRecheck} onShowPnl={() => setTab("pnl")} />
       {props.imported && (
         <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-600">
           Цифри «Прибутків та збитків» взято з вашого файлу. Якщо в коментарях попросите змінити цифри, ШІ перебудує розрахунок за правилами застосунку.
@@ -94,6 +100,7 @@ export function PlanView(props: {
       <div className="card flex flex-wrap items-center justify-between gap-3 border-brand/30 bg-brand-light">
         <div className="text-sm">
           <p className="font-semibold">Коментарі для ШІ: {open.length} нових</p>
+          {props.textsStale && <p className="font-medium text-amber-800">Ви змінили цифри вручну. Натисніть кнопку, щоб оновити фінансові тексти за новими цифрами.</p>}
           <p className="text-slate-600">
             Коментуйте поля і рядки нижче, потім натисніть кнопку — ШІ доопрацює план. {Number.isFinite(props.revisionsLeft) ? `Залишилось раундів: ${props.revisionsLeft} з ${props.revisionsTotal}.` : "Раундів без обмежень."} Текст можна також редагувати вручну.
           </p>
@@ -195,7 +202,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
 
 const SEVERITY: Record<ReviewIssue["severity"], { label: string; cls: string }> = {
   error: { label: "Помилка", cls: "bg-red-100 text-red-800" },
-  warning: { label: "Увага", cls: "bg-amber-100 text-amber-900" },
+  warning: { label: "Звернути увагу", cls: "bg-amber-100 text-amber-900" },
   tip: { label: "Порада", cls: "bg-sky-100 text-sky-900" },
 };
 
@@ -210,10 +217,40 @@ function IssueNote({ issue }: { issue: ReviewIssue }) {
   );
 }
 
-function ReviewPanel({ review, labels, onShowPnl }: { review: Review; labels: Record<string, string>; onShowPnl: () => void }) {
-  const counts = (["error", "warning", "tip"] as const).map((k) => [k, review.issues.filter((i) => i.severity === k).length] as const);
+function ReviewPanel({
+  review,
+  labels,
+  comments,
+  canRecheck,
+  onShowPnl,
+}: {
+  review?: Review;
+  labels: Record<string, string>;
+  comments: CommentView[];
+  canRecheck: boolean;
+  onShowPnl: () => void;
+}) {
+  const [recheckState, recheck, rechecking] = useActionState<ActionState, FormData>(recheckAction, {});
   const where = (t: string) =>
     labels[t] ?? (t === "investments" ? "Інвестиційний план" : t === "staff" ? "Кадровий план" : t === "pnl" ? "Прибутки та збитки" : "Загалом");
+  const recheckForm = canRecheck && (
+    <form action={recheck} className="flex flex-col items-start gap-1">
+      {rechecking && <DraftWaiting title="Перевіряємо план…" note="Це займе 1–2 хвилини. Не закривайте сторінку." />}
+      <SubmitButton className="btn-secondary text-sm" pending={rechecking} pendingText="Перевіряємо…">
+        {review ? "Перевірити ще раз" : "Перевірити план"}
+      </SubmitButton>
+      <FormMessage state={recheckState} />
+    </form>
+  );
+  if (!review) {
+    return (
+      <section className="card flex flex-wrap items-center justify-between gap-3 border-brand/30">
+        <p className="text-sm text-slate-700">Перевірте план: застосунок покаже помилки і що виправити.</p>
+        {recheckForm}
+      </section>
+    );
+  }
+  const counts = (["error", "warning", "tip"] as const).map((k) => [k, review.issues.filter((i) => i.severity === k).length] as const);
   return (
     <section className="card space-y-4 border-brand/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -227,28 +264,86 @@ function ReviewPanel({ review, labels, onShowPnl }: { review: Review; labels: Re
         </div>
       </div>
       <p className="text-sm text-slate-700">{review.summary}</p>
+      {canRecheck && <p className="text-xs text-amber-800">План змінився після цієї перевірки.</p>}
       {review.issues.length > 0 && (
         <ol className="space-y-2">
-          {review.issues.map((x, k) => (
-            <li key={k} className="rounded-lg border border-slate-200 p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${SEVERITY[x.severity].cls}`}>{SEVERITY[x.severity].label}</span>
-                {x.target === "pnl" ? (
-                  <button type="button" className="text-xs font-semibold text-brand underline" onClick={onShowPnl}>{where(x.target)}</button>
-                ) : x.target === "general" ? (
-                  <span className="text-xs text-slate-500">{where(x.target)}</span>
-                ) : (
-                  <a href={`#${x.target}`} className="text-xs font-semibold text-brand underline">{where(x.target)}</a>
-                )}
-              </div>
-              <p className="mt-1 font-semibold">{x.problem}</p>
-              <p className="text-slate-600">Що зробити: {x.fix}</p>
-            </li>
-          ))}
+          {review.issues.map((x, k) => {
+            const key = `${review.createdAt}#${k}`;
+            return (
+              <li key={key} className="rounded-lg border border-slate-200 p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${SEVERITY[x.severity].cls}`}>{SEVERITY[x.severity].label}</span>
+                  {x.target === "pnl" ? (
+                    <button type="button" className="text-xs font-semibold text-brand underline" onClick={onShowPnl}>{where(x.target)}</button>
+                  ) : x.target === "general" ? (
+                    <span className="text-xs text-slate-500">{where(x.target)}</span>
+                  ) : (
+                    <a href={`#${x.target}`} className="text-xs font-semibold text-brand underline">{where(x.target)}</a>
+                  )}
+                </div>
+                <p className="mt-1 font-semibold">{x.problem}</p>
+                <p className="text-slate-600">Що зробити: {x.fix}</p>
+                <IssueFix issueKey={key} comment={comments.filter((c) => c.issue === key).at(-1)} />
+              </li>
+            );
+          })}
         </ol>
       )}
-      <p className="text-xs text-slate-500">Залиште коментарі до полів нижче і натисніть «Застосувати коментарі», або виправте текст вручну кнопкою «Редагувати».</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="text-xs text-slate-500">
+          Позначте «Виправити з AI» біля зауважень і натисніть «Застосувати коментарі». Ці зауваження ШІ виправить разом із вашими коментарями до полів.
+        </p>
+        {recheckForm}
+      </div>
     </section>
+  );
+}
+
+/** Comment and "fix with AI" switch for one item of the plan check. */
+function IssueFix({ issueKey, comment }: { issueKey: string; comment?: CommentView }) {
+  const [state, add] = useActionState<ActionState, FormData>(addCommentAction, {});
+  const [removing, startRemove] = useTransition();
+  if (comment?.status === "done") {
+    return (
+      <div className="mt-2 rounded-lg bg-green-50 p-2 text-xs text-green-900">
+        <b>Виправлено з AI.</b> {comment.reply}
+      </div>
+    );
+  }
+  if (comment) {
+    const own = comment.text.split("Коментар заявника: ")[1];
+    return (
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked
+            disabled={removing}
+            className="mt-0.5"
+            onChange={() => {
+              const f = new FormData();
+              f.set("id", comment.id);
+              startRemove(() => deleteCommentAction(f));
+            }}
+          />
+          <span>
+            <b>Виправити з AI</b> — буде виправлено, коли натиснете «Застосувати коментарі».
+            {own && <span className="block text-amber-800">Ваш коментар: {own}</span>}
+          </span>
+        </label>
+      </div>
+    );
+  }
+  return (
+    <form action={add} className="mt-2 space-y-1">
+      <input type="hidden" name="issue" value={issueKey} />
+      <textarea name="text" rows={1} maxLength={2000} className="input text-xs" placeholder="Ваш коментар до цього зауваження (необов’язково)" />
+      <label className="flex items-center gap-2 text-xs font-medium">
+        <input type="checkbox" onChange={(e) => e.currentTarget.form?.requestSubmit()} />
+        Виправити з AI
+      </label>
+      <FormMessage state={state} />
+    </form>
   );
 }
 
@@ -461,6 +556,51 @@ function StaffCard({ staff, comments }: { staff: Staff[]; comments: CommentView[
   );
 }
 
+/** One editable cell of «Прибутки та збитки». */
+function EditableCell({ row, month, value, edited }: { row: number; month: number; value: number; edited: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [saving, startSave] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const save = (raw: string) => {
+    setEditing(false);
+    if (raw.replace(/\s/g, "") === String(Math.round(value * 100) / 100)) return;
+    startSave(async () => {
+      const r = await editCellAction(row, month, raw);
+      setError(r.error ?? null);
+    });
+  };
+  const base = `whitespace-nowrap border-b border-slate-100 px-1 py-0.5 text-right ${edited ? "bg-amber-100" : ""}`;
+  if (editing) {
+    return (
+      <td className={base}>
+        <input
+          autoFocus
+          defaultValue={Math.round(value * 100) / 100}
+          inputMode="decimal"
+          aria-label={`Рядок ${row}, місяць ${month}`}
+          className="w-24 rounded border border-brand px-1 py-0.5 text-right text-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save(e.currentTarget.value);
+            if (e.key === "Escape") setEditing(false);
+          }}
+          onBlur={(e) => save(e.currentTarget.value)}
+        />
+      </td>
+    );
+  }
+  return (
+    <td className={base} title={error ?? (edited ? "Змінено вручну. Очистіть значення, щоб повернути розрахунок." : "Натисніть, щоб змінити")}>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className={`w-full rounded px-2 py-1 text-right hover:bg-brand-light ${saving ? "opacity-50" : ""} ${error ? "text-red-700" : value < 0 ? "text-red-700" : value === 0 ? "text-slate-300" : ""}`}
+      >
+        {nf0.format(value)}
+      </button>
+    </td>
+  );
+}
+
 function PnlTable({ pnl, comments }: { pnl: { term: number; months: string[]; rows: PnlRowView[]; openingCash: number; notes: string }; comments: CommentView[] }) {
   const [active, setActive] = useState<number | null>(null);
   const forRow = (r: number) => comments.filter((c) => c.target === `pnl:${r}` || c.target.startsWith(`pnl:${r}:`));
@@ -468,7 +608,10 @@ function PnlTable({ pnl, comments }: { pnl: { term: number; months: string[]; ro
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Клітинки рахує застосунок за тими ж формулами, що й шаблон. Натисніть на назву рядка, щоб прокоментувати його. Залишок коштів на початок проєкту: <b>{nf0.format(pnl.openingCash)} грн</b>.
+        Підсумкові рядки рахує застосунок за тими ж формулами, що й шаблон. Натисніть на число в рядку доходів, витрат, зарплат чи податків, щоб змінити його:
+        Enter — зберегти, Esc — скасувати, порожнє значення повертає розрахунок. Змінені клітинки підсвічено{" "}
+        <span className="rounded bg-amber-100 px-1">жовтим</span>. Натисніть на назву рядка, щоб прокоментувати його. Залишок коштів на початок проєкту:{" "}
+        <b>{nf0.format(pnl.openingCash)} грн</b>.
       </p>
       {activeRow && (
         <div className="card space-y-2 border-brand/40">
@@ -508,11 +651,15 @@ function PnlTable({ pnl, comments }: { pnl: { term: number; months: string[]; ro
                     </button>
                   </td>
                   <td className="border-b border-slate-100 px-3 py-1.5 text-right font-semibold">{r.sum === null ? "" : nf0.format(r.sum)}</td>
-                  {r.values.map((v, i) => (
-                    <td key={i} className={`whitespace-nowrap border-b border-slate-100 px-3 py-1.5 text-right ${v < 0 ? "text-red-700" : v === 0 ? "text-slate-300" : ""}`}>
-                      {nf0.format(v)}
-                    </td>
-                  ))}
+                  {r.values.map((v, i) =>
+                    r.editable ? (
+                      <EditableCell key={i} row={r.row} month={i + 1} value={v} edited={r.edited.includes(i + 1)} />
+                    ) : (
+                      <td key={i} className={`whitespace-nowrap border-b border-slate-100 px-3 py-1.5 text-right ${v < 0 ? "text-red-700" : v === 0 ? "text-slate-300" : ""}`}>
+                        {nf0.format(v)}
+                      </td>
+                    ),
+                  )}
                 </tr>
               );
             })}

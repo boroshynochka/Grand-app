@@ -59,6 +59,8 @@ export const comments = pgTable("comments", {
   text: text("text").notNull(),
   status: text("status").$type<"open" | "done">().notNull().default("open"),
   reply: text("reply"),
+  /** Set when the comment was made on an item of the plan check ("Результат перевірки"). */
+  issue: text("issue"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
