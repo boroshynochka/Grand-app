@@ -66,4 +66,9 @@ alter table comments add column if not exists issue text;
 alter table projects drop constraint if exists projects_user_id_key;
 create index if not exists projects_user_idx on projects(user_id);
 alter table users add column if not exists current_project_id uuid;
+create table if not exists settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
 `;

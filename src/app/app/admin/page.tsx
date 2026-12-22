@@ -3,7 +3,10 @@ import { desc, lt, sql, eq } from "drizzle-orm";
 import { isAdmin, requireUser } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { aiEnabled, monthlyCapUsd, spentThisMonthUsd } from "@/lib/ai/client";
-import { cleanupInactiveAction } from "./actions";
+import { cleanupInactiveAction, saveAiRulesAction } from "./actions";
+import { AI_RULES_MAX, getAiRules } from "@/lib/ai/rules";
+import { REFUSAL_REASONS } from "@/lib/ai/knowledge";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
@@ -33,6 +36,7 @@ export default async function Admin() {
     .select({ users: sql<number>`(select count(*) from users)`, projects: sql<number>`(select count(*) from projects)`, drafts: sql<number>`(select count(*) from projects where draft is not null)` })
     .from(schema.users)
     .limit(1);
+  const rules = await getAiRules();
   const stale = await d.select({ n: sql<number>`count(*)` }).from(schema.projects).where(lt(schema.projects.updatedAt, sql`now() - interval '90 days'`));
 
   return (
@@ -44,6 +48,26 @@ export default async function Admin() {
         <div className="card"><p className="text-xs text-slate-500">Проєкти / з чернеткою</p><p className="text-xl font-bold">{counts?.projects ?? 0} / {counts?.drafts ?? 0}</p></div>
         <div className="card"><p className="text-xs text-slate-500">ШІ</p><p className="text-xl font-bold">{aiEnabled() ? "увімкнено" : "демо-режим"}</p></div>
       </div>
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Правила для ШІ</h2>
+        <p className="text-sm text-slate-600">
+          Тут можна записати причини відмов і будь-які інші правила. ШІ враховує їх, коли ставить питання, пише, перевіряє й доопрацьовує план.
+          Зміни діють одразу для всіх нових запитів. Пишіть по одному правилу в рядку.
+        </p>
+        <form action={saveAiRulesAction} className="space-y-2">
+          <textarea name="rules" defaultValue={rules.text} rows={12} maxLength={AI_RULES_MAX} className="input font-mono text-sm" placeholder={"- Наприклад: комісія відмовляє, якщо в плані немає листів-намірів від покупців.\n- …"} />
+          <div className="flex flex-wrap items-center gap-3">
+            <SubmitButton className="btn-primary" pendingText="Зберігаємо…">Зберегти правила</SubmitButton>
+            {rules.updatedAt && <span className="text-xs text-slate-500">Збережено {rules.updatedAt.toLocaleString("uk-UA", { timeZone: "Europe/Kyiv" })}</span>}
+          </div>
+        </form>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-500">Причини відмов, які ШІ вже знає (вбудовані)</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600">
+            {REFUSAL_REASONS.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </details>
+      </section>
       <section className="card">
         <h2 className="mb-3 font-semibold">Вартість ШІ за проєктами (усього)</h2>
         <table className="w-full text-sm">

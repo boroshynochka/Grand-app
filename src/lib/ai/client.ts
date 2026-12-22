@@ -5,6 +5,7 @@ import type { ParsedBetaMessage } from "@anthropic-ai/sdk/lib/beta-parser";
 import type { z } from "zod";
 import { gte, sql } from "drizzle-orm";
 import { db, schema } from "../db";
+import { aiRulesBlock, getAiRules } from "./rules";
 
 export const MODELS = {
   writer: process.env.AI_MODEL_WRITER ?? "claude-sonnet-5-6",
@@ -74,6 +75,9 @@ export async function callStructured<S extends z.ZodType>(o: CallOptions<S>): Pr
     throw new AiError("Ліміт безкоштовного використання ШІ на цей місяць вичерпано. Спробуйте на початку наступного місяця.", `cap reached: ${spent}`);
   }
   const model = o.model ?? MODELS.writer;
+  const rules = (await getAiRules()).text.trim();
+  const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: o.system, cache_control: { type: "ephemeral" } }];
+  if (rules) system.push({ type: "text", text: aiRulesBlock(rules), cache_control: { type: "ephemeral" } });
   let final: ParsedBetaMessage<z.infer<S>>;
   try {
     const stream = anthropic().beta.messages.stream({
@@ -83,7 +87,7 @@ export async function callStructured<S extends z.ZodType>(o: CallOptions<S>): Pr
       fallbacks: "default",
       thinking: { type: "adaptive" },
       output_config: { effort: o.effort ?? "medium", format: betaZodOutputFormat(o.schema) },
-      system: [{ type: "text", text: o.system, cache_control: { type: "ephemeral" } }],
+      system,
       messages: [{ role: "user", content: o.content }],
     });
     final = await stream.finalMessage();

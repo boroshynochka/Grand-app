@@ -80,6 +80,13 @@ export const aiUsage = pgTable("ai_usage", {
 });
 
 export type User = typeof users.$inferSelect;
+/** Small app-wide settings edited on the admin page, such as the extra rules for the AI. */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Project = typeof projects.$inferSelect;
 export type ProjectFile = typeof files.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
