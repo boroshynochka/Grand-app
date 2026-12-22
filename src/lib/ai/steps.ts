@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { AI_FIELDS, AI_FIELD_IDS, FINANCIAL_FIELD_IDS } from "../template/fields";
 import { ALL_QUESTIONS, QUESTION_BLOCKS, visibleQuestions } from "../questions";
-import { AssumptionsSchema, normalizeAssumptions, type Assumptions, type Draft, type PlanTexts, type ProjectSetup } from "../plan/types";
+import { AssumptionsSchema, normalizeAssumptions, type Assumptions, type Draft, type ImportedPnl, type PlanTexts, type ProjectSetup, type Review } from "../plan/types";
 import { BONUSES, PROJECT_TYPE_LABEL, SPEND_CATEGORIES, TAX_SYSTEM_LABEL, TERM_LABEL, maxGrant } from "../rules";
 import { buildPnl, fmt } from "../plan/pnl";
 import { computeMetrics, type Metrics } from "../plan/metrics";
@@ -160,8 +160,9 @@ const TextsSchema = z.object({
   fields: z.array(z.object({ id: z.enum(AI_FIELD_IDS), text: z.string() })),
 });
 
-function calcSummary(p: Project, a: Assumptions, m: Metrics, checks: Check[]): string {
-  const facts = financialFacts(p.setup, a, buildPnl(p.setup, a), m);
+function calcSummary(p: Project, a: Assumptions, m: Metrics, checks: Check[], imported?: ImportedPnl): string {
+  const pnl = buildPnl(p.setup, a, imported);
+  const facts = financialFacts(p.setup, a, pnl, m);
   const staff = a.staff.map((s) => `${s.title} × ${s.count}, ${fmt(s.salary)} грн, з ${s.startMonth}-го міс., ${s.isNew ? "нове місце" : "діючий"}, ${s.employment}`).join("; ");
   const inv = a.investments.map((x) => `${x.name} — ${fmt(x.amount)} грн, ${x.funding === "grant" ? "грант" : "власні"}, ${x.month}-й міс.`).join("; ");
   return `## Розрахунки застосунку (використовуй ці числа точно)
@@ -170,7 +171,32 @@ ${Object.entries(facts).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 - Посади: ${staff || "немає найманих працівників"}
 - Інвестиції: ${inv}
 - Етапи: старт ${monthName(p.setup.startMonth, 1)}, завершення ${monthName(p.setup.startMonth, p.setup.term)}
-- Перевірки з помилками: ${checks.filter((c) => c.level === "error").map((c) => c.title).join("; ") || "немає"}`;
+- Перевірки з помилками: ${checks.filter((c) => c.level === "error").map((c) => c.title).join("; ") || "немає"}${imported ? `\n\n${pnlTable(pnl)}` : ""}`;
+}
+
+const TABLE_ROWS: [number, string][] = [
+  [16, "Дохід від реалізації"],
+  [17, "Інші доходи"],
+  [27, "Усього надходжень (з грантом)"],
+  [32, "Витрати на діяльність та інвестиції"],
+  [41, "Основні засоби"],
+  [46, "Зарплати і власні потреби"],
+  [70, "Податки, збори, ЄСВ"],
+  [74, "Чистий грошовий потік"],
+];
+
+/** Yearly totals of the main rows, for plans whose numbers came from an uploaded file. */
+function pnlTable(pnl: ReturnType<typeof buildPnl>): string {
+  const years = Math.ceil(pnl.term / 12);
+  const lines = TABLE_ROWS.map(([r, label]) => {
+    const parts = Array.from({ length: years }, (_, y) => fmt(pnl.rows[r].slice(y * 12, Math.min(pnl.term, (y + 1) * 12)).reduce((a, b) => a + b, 0)));
+    return `- ${label} (рядок ${r}): ${parts.map((v, y) => `${y + 1}-й рік ${v}`).join("; ")}`;
+  });
+  const first = (r: number) => pnl.rows[r].slice(0, 12).map((v) => fmt(v)).join(", ");
+  return `## Цифри «Прибутків та збитків» із завантаженого файлу (грн)
+${lines.join("\n")}
+- Дохід від реалізації по місяцях 1–12: ${first(16)}
+- Залишок коштів на кінець строку: ${fmt(pnl.rows[78][pnl.term - 1])}`;
 }
 
 async function writeTexts(p: Project, files: ProjectFile[], a: Assumptions, m: Metrics, checks: Check[], ids: string[], previous?: PlanTexts): Promise<PlanTexts> {
@@ -247,10 +273,13 @@ function targetLabel(t: string) {
 
 export async function reviseDraft(p: Project, files: ProjectFile[], comments: Comment[]): Promise<RevisionResult> {
   const draft = p.draft!;
-  const pnl = buildPnl(p.setup, draft.assumptions);
+  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
   const m = computeMetrics(p.setup, draft.assumptions, pnl);
   const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
-  const instruction = `${calcSummary(p, draft.assumptions, m, checks)}
+  const importedNote = draft.imported
+    ? "\n\nЦифри цього плану завантажено з файлу заявника, тому products і monthlyCosts у припущеннях порожні. Якщо коментарі вимагають змінити цифри, поверни повні припущення (товари, ціни, обсяги, регулярні витрати, посади), які відтворюють цифри з таблиці вище з урахуванням змін. Тоді застосунок перерахує весь план за новими припущеннями."
+    : "";
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}${importedNote}
 
 ## Поточні припущення (JSON)
 ${JSON.stringify(draft.assumptions)}
@@ -285,7 +314,18 @@ ${comments.map((c) => `- [${c.id}] до ${targetLabel(c.target)}: ${c.text}`).jo
   }
   const replies: Record<string, string> = {};
   for (const r of out.replies) replies[r.commentId] = r.reply;
-  return { draft: { assumptions: a, texts, version: draft.version + 1, updatedAt: new Date().toISOString() }, replies };
+  return {
+    draft: {
+      assumptions: a,
+      texts,
+      version: draft.version + 1,
+      updatedAt: new Date().toISOString(),
+      // Once the AI has rebuilt the numbers, the plan no longer uses the uploaded file's rows.
+      imported: out.assumptions ? undefined : draft.imported,
+      review: draft.review,
+    },
+    replies,
+  };
 }
 
 // ---------- Interview preparation for the PDF summary ----------
@@ -300,10 +340,10 @@ export type Prep = z.infer<typeof PrepSchema>;
 
 export async function interviewPrep(p: Project, files: ProjectFile[]): Promise<Prep> {
   const draft = p.draft!;
-  const pnl = buildPnl(p.setup, draft.assumptions);
+  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
   const m = computeMetrics(p.setup, draft.assumptions, pnl);
   const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
-  const instruction = `${calcSummary(p, draft.assumptions, m, checks)}
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}
 
 ## Тексти бізнес-плану
 ${AI_FIELDS.map((f) => `- ${f.label}: ${draft.texts[f.id] ?? ""}`).join("\n")}
@@ -320,6 +360,53 @@ ${AI_FIELDS.map((f) => `- ${f.label}: ${draft.texts[f.id] ?? ""}`).join("\n")}
     userId: p.userId,
     projectId: p.id,
   });
+}
+
+// ---------- Check of an uploaded plan ("Перевірити мій") ----------
+
+const REVIEW_TARGETS = [...AI_FIELD_IDS, "investments", "staff", "pnl", "general"] as [string, ...string[]];
+
+const ReviewSchema = z.object({
+  summary: z.string().describe("Загальна оцінка плану для заявника, 3–5 речень: що вже добре і що найважливіше виправити"),
+  issues: z
+    .array(
+      z.object({
+        target: z.enum(REVIEW_TARGETS).describe("Id поля «Бізнес плану», або investments, staff, pnl (розрахунок), general"),
+        severity: z.enum(["error", "warning", "tip"]).describe("error — порушує правила програми або шаблону; warning — комісія ймовірно зверне увагу; tip — покращення"),
+        problem: z.string().describe("Що не так, конкретно і коротко"),
+        fix: z.string().describe("Що саме зробити, щоб виправити"),
+      }),
+    )
+    .describe("До 15 зауважень, найважливіші першими"),
+});
+
+export async function reviewPlan(p: Project, files: ProjectFile[]): Promise<Review> {
+  const draft = p.draft!;
+  const pnl = buildPnl(p.setup, draft.assumptions, draft.imported);
+  const m = computeMetrics(p.setup, draft.assumptions, pnl);
+  const checks = runChecks(p.setup, draft.assumptions, draft.texts, pnl, m);
+  const problems = checks.filter((c) => c.level !== "ok").map((c) => `- ${c.title}: ${c.message}`).join("\n") || "- немає";
+  const instruction = `${calcSummary(p, draft.assumptions, m, checks, draft.imported)}
+
+## Результати автоматичних перевірок застосунку
+${problems}
+
+## Тексти бізнес-плану заявника
+${AI_FIELDS.map((f) => `- ${f.id} — «${f.label}»: ${draft.texts[f.id] || "(порожньо)"}`).join("\n")}
+
+## Завдання
+Заявник завантажив свій готовий бізнес-план. Перевір його так, як це зробила б комісія Державного центру зайнятості: відповідність правилам програми і шаблону, повнота полів, узгодженість текстів із цифрами розрахунку (суми, кількість робочих місць, строки, окупність), реалістичність доходів і витрат, конкретність формулювань, ризики. Включи помилки з автоматичних перевірок у свої зауваження, поясни їх простими словами. Не переписуй план — лише вкажи, що не так і як виправити. Не згадуй і не вимагай персональних даних.`;
+  const out = await callStructured({
+    step: "review",
+    schema: ReviewSchema,
+    system: SYSTEM,
+    content: [...contextBlocks(p, files), { type: "text", text: instruction }],
+    effort: "medium",
+    maxTokens: 16000,
+    userId: p.userId,
+    projectId: p.id,
+  });
+  return { summary: out.summary, issues: out.issues.slice(0, 15), createdAt: new Date().toISOString() };
 }
 
 export { ALL_QUESTIONS };

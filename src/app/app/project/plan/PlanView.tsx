@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { addCommentAction, applyCommentsAction, deleteCommentAction, editTextAction, type ActionState } from "@/app/actions";
 import type { Check } from "@/lib/plan/checks";
-import type { Investment, Staff } from "@/lib/plan/types";
+import type { Investment, Review, ReviewIssue, Staff } from "@/lib/plan/types";
+import { DraftWaiting } from "@/components/DraftWaiting";
 import { SPEND_CATEGORIES } from "@/lib/rules";
 import { FormMessage } from "@/components/FormMessage";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -50,9 +51,13 @@ export function PlanView(props: {
   comments: CommentView[];
   revisionsLeft: number;
   revisionsTotal: number;
+  review?: Review;
+  imported: boolean;
 }) {
   const [tab, setTab] = useState<"bp" | "pnl">("bp");
-  const [applyState, apply] = useActionState<ActionState, FormData>(applyCommentsAction, {});
+  const [applyState, apply, applying] = useActionState<ActionState, FormData>(applyCommentsAction, {});
+  const labels = Object.fromEntries(props.sections.flatMap((s) => s.fields.map((f) => [f.id, f.label])));
+  const issuesFor = (target: string) => props.review?.issues.filter((i) => i.target === target) ?? [];
   const open = props.comments.filter((c) => c.status === "open");
 
   return (
@@ -66,7 +71,7 @@ export function PlanView(props: {
         </div>
         <div className="flex flex-wrap gap-2">
           <a href="/api/export/xlsx" className="btn-primary">Завантажити Excel</a>
-          <a href="/api/export/pdf" className="btn-secondary">PDF-підсумок</a>
+          <a href="/api/export/pdf" className="btn-secondary">Завантажити PDF</a>
         </div>
       </div>
 
@@ -77,6 +82,13 @@ export function PlanView(props: {
         <Metric label="Податки за строк" value={`${props.metrics.taxes} грн`} />
       </div>
 
+      {applying && <DraftWaiting title="ШІ доопрацьовує план…" note="Це займе 1–3 хвилини. Не закривайте сторінку." />}
+      {props.review && <ReviewPanel review={props.review} labels={labels} onShowPnl={() => setTab("pnl")} />}
+      {props.imported && (
+        <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-600">
+          Цифри «Прибутків та збитків» взято з вашого файлу. Якщо в коментарях попросите змінити цифри, ШІ перебудує розрахунок за правилами застосунку.
+        </p>
+      )}
       <ChecksPanel checks={props.checks} />
 
       <div className="card flex flex-wrap items-center justify-between gap-3 border-brand/30 bg-brand-light">
@@ -87,7 +99,7 @@ export function PlanView(props: {
           </p>
         </div>
         <form action={apply} className="flex flex-col items-end gap-1">
-          <SubmitButton pendingText="ШІ доопрацьовує план…" className="btn-primary">
+          <SubmitButton pending={applying} pendingText="ШІ доопрацьовує план…" className="btn-primary">
             Застосувати коментарі
           </SubmitButton>
           <FormMessage state={applyState} />
@@ -127,10 +139,20 @@ export function PlanView(props: {
             <section key={s.name} className="space-y-3">
               <h2 className="text-lg font-bold text-brand">{s.name}</h2>
               {s.fields.map((f) => (
-                <FieldCard key={f.id} field={f} comments={props.comments.filter((c) => c.target === f.id)} />
+                <FieldCard key={f.id} field={f} comments={props.comments.filter((c) => c.target === f.id)} issues={issuesFor(f.id)} />
               ))}
-              {s.name === "Резюме проекту" && <InvestmentsCard items={props.investments} comments={props.comments.filter((c) => c.target === "investments")} />}
-              {s.name === "Кадровий план" && <StaffCard staff={props.staff} comments={props.comments.filter((c) => c.target === "staff")} />}
+              {s.name === "Резюме проекту" && (
+                <>
+                  {issuesFor("investments").map((x, k) => <IssueNote key={k} issue={x} />)}
+                  <InvestmentsCard items={props.investments} comments={props.comments.filter((c) => c.target === "investments")} />
+                </>
+              )}
+              {s.name === "Кадровий план" && (
+                <>
+                  {issuesFor("staff").map((x, k) => <IssueNote key={k} issue={x} />)}
+                  <StaffCard staff={props.staff} comments={props.comments.filter((c) => c.target === "staff")} />
+                </>
+              )}
             </section>
           ))}
         </div>
@@ -168,6 +190,65 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
     >
       {children}
     </button>
+  );
+}
+
+const SEVERITY: Record<ReviewIssue["severity"], { label: string; cls: string }> = {
+  error: { label: "Помилка", cls: "bg-red-100 text-red-800" },
+  warning: { label: "Увага", cls: "bg-amber-100 text-amber-900" },
+  tip: { label: "Порада", cls: "bg-sky-100 text-sky-900" },
+};
+
+function IssueNote({ issue }: { issue: ReviewIssue }) {
+  const sv = SEVERITY[issue.severity];
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+      <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-semibold ${sv.cls}`}>{sv.label}</span>
+      <b>{issue.problem}</b>
+      <p className="mt-1 text-slate-600">Що зробити: {issue.fix}</p>
+    </div>
+  );
+}
+
+function ReviewPanel({ review, labels, onShowPnl }: { review: Review; labels: Record<string, string>; onShowPnl: () => void }) {
+  const counts = (["error", "warning", "tip"] as const).map((k) => [k, review.issues.filter((i) => i.severity === k).length] as const);
+  const where = (t: string) =>
+    labels[t] ?? (t === "investments" ? "Інвестиційний план" : t === "staff" ? "Кадровий план" : t === "pnl" ? "Прибутки та збитки" : "Загалом");
+  return (
+    <section className="card space-y-4 border-brand/30">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-brand">Результат перевірки вашого плану</h2>
+        <div className="flex gap-2 text-xs">
+          {counts.map(([k, n]) => (
+            <span key={k} className={`rounded px-2 py-0.5 font-semibold ${SEVERITY[k].cls}`}>
+              {SEVERITY[k].label}: {n}
+            </span>
+          ))}
+        </div>
+      </div>
+      <p className="text-sm text-slate-700">{review.summary}</p>
+      {review.issues.length > 0 && (
+        <ol className="space-y-2">
+          {review.issues.map((x, k) => (
+            <li key={k} className="rounded-lg border border-slate-200 p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${SEVERITY[x.severity].cls}`}>{SEVERITY[x.severity].label}</span>
+                {x.target === "pnl" ? (
+                  <button type="button" className="text-xs font-semibold text-brand underline" onClick={onShowPnl}>{where(x.target)}</button>
+                ) : x.target === "general" ? (
+                  <span className="text-xs text-slate-500">{where(x.target)}</span>
+                ) : (
+                  <a href={`#${x.target}`} className="text-xs font-semibold text-brand underline">{where(x.target)}</a>
+                )}
+              </div>
+              <p className="mt-1 font-semibold">{x.problem}</p>
+              <p className="text-slate-600">Що зробити: {x.fix}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="text-xs text-slate-500">Залиште коментарі до полів нижче і натисніть «Застосувати коментарі», або виправте текст вручну кнопкою «Редагувати».</p>
+    </section>
   );
 }
 
@@ -256,7 +337,7 @@ function CommentThread({ target, comments, compact }: { target: string; comments
   );
 }
 
-function FieldCard({ field, comments }: { field: FieldView; comments: CommentView[] }) {
+function FieldCard({ field, comments, issues = [] }: { field: FieldView; comments: CommentView[]; issues?: ReviewIssue[] }) {
   const [editing, setEditing] = useState(false);
   const [state, save] = useActionState<ActionState, FormData>(async (s: ActionState, f: FormData) => {
     const r = await editTextAction(s, f);
@@ -276,6 +357,9 @@ function FieldCard({ field, comments }: { field: FieldView; comments: CommentVie
           </button>
         )}
       </div>
+      {issues.map((x, k) => (
+        <IssueNote key={k} issue={x} />
+      ))}
       {editing ? (
         <form action={save} className="space-y-2">
           <input type="hidden" name="field" value={field.id} />

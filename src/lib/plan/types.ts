@@ -109,12 +109,37 @@ export interface PlanTexts {
   [fieldId: string]: string;
 }
 
+/** Monthly numbers read from an uploaded plan ("Перевірити мій"): input rows of «Прибутки та збитки», as the applicant wrote them. */
+export interface ImportedPnl {
+  rows: Record<number, number[]>;
+  descriptions: Record<number, string>;
+}
+
+export interface ReviewIssue {
+  /** Field id, "investments", "staff", "pnl" or "general". */
+  target: string;
+  severity: "error" | "warning" | "tip";
+  problem: string;
+  fix: string;
+}
+
+/** Result of checking an uploaded plan. */
+export interface Review {
+  summary: string;
+  issues: ReviewIssue[];
+  createdAt: string;
+}
+
 export interface Draft {
   assumptions: Assumptions;
   texts: PlanTexts;
   version: number;
   updatedAt: string;
   /** Interview preparation for the PDF summary, made for this version. */
+  /** Present while the numbers still come from an uploaded file; dropped once the AI rebuilds the calculation. */
+  imported?: ImportedPnl;
+  /** Check of an uploaded plan, shown at the top of the plan page. */
+  review?: Review;
   prep?: { version: number; summary: string; strengths: string[]; weakPoints: string[]; questions: { question: string; answer: string }[] };
 }
 

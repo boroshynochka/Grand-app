@@ -1,13 +1,13 @@
 "use client";
 
 /** Waiting window shown while the plan draft is being written: a cat typing on a laptop, in a loop. */
-export function DraftWaiting() {
+export function DraftWaiting({ title = "Пишемо ваш план…", note = "Це займе 2–4 хвилини. Не закривайте сторінку." }: { title?: string; note?: string }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="draft-wait-title">
       <div className="w-full max-w-sm rounded-2xl bg-brand-light p-6 text-center shadow-xl">
         <TypingCat />
-        <h2 id="draft-wait-title" className="mt-4 text-lg font-bold text-brand">Пишемо ваш план…</h2>
-        <p className="mt-1 text-sm text-slate-600">Це займе 2–4 хвилини. Не закривайте сторінку.</p>
+        <h2 id="draft-wait-title" className="mt-4 text-lg font-bold text-brand">{title}</h2>
+        <p className="mt-1 text-sm text-slate-600">{note}</p>
       </div>
     </div>
   );

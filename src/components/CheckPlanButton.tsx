@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
-/** "Check my plan" entry point. The checking itself is not built yet: the window only shows the upload field. */
-export function CheckPlanButton({ className = "btn-secondary" }: { className?: string }) {
+/** "Check my plan" entry point on the main page: explains the check and leads to the upload page. */
+export function CheckPlanButton({ className = "btn-secondary", loggedIn }: { className?: string; loggedIn: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -25,16 +26,19 @@ export function CheckPlanButton({ className = "btn-secondary" }: { className?: s
                 ✕
               </button>
             </div>
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              Ця функція ще не працює. Скоро тут можна буде завантажити готовий бізнес-план у форматі Excel і отримати перевірку та поради.
+            <p className="text-sm text-slate-700">
+              Завантажте готовий бізнес-план на офіційному шаблоні (Excel). Ви побачите всі поля зі своїми текстами й цифрами, перелік помилок і що виправити, а
+              потім зможете коментувати поля, щоб ШІ доопрацював план.
             </p>
-            <div>
-              <label className="label" htmlFor="check-file">Файл бізнес-плану (.xlsx)</label>
-              <input id="check-file" type="file" accept=".xlsx" disabled className="input cursor-not-allowed opacity-60" />
-            </div>
-            <button type="button" className="btn-primary w-full cursor-not-allowed opacity-60" disabled>
-              Перевірити
-            </button>
+            {!loggedIn && <p className="text-xs text-slate-500">Для перевірки потрібен безкоштовний обліковий запис.</p>}
+            <Link href={loggedIn ? "/app/check" : "/register?next=/app/check"} className="btn-primary w-full">
+              {loggedIn ? "Завантажити файл" : "Зареєструватися і завантажити"}
+            </Link>
+            {!loggedIn && (
+              <p className="text-center text-sm text-slate-600">
+                Уже маєте обліковий запис? <Link href="/login?next=/app/check" className="font-semibold text-brand">Увійти</Link>
+              </p>
+            )}
           </div>
         </div>
       )}

@@ -101,6 +101,10 @@ export async function buildWorkbook(setup: ProjectSetup, draft: Draft, pnl: Pnl,
     n.alignment = { wrapText: true, vertical: "top" };
   }
 
+  // Every text cell wraps, and rows grow to fit, so no text is cut off.
+  wrapAllText(bp);
+  wrapAllText(pl);
+
   // Ask Excel to recalculate all formulas when the file is opened.
   wb.calcProperties = { ...(wb.calcProperties ?? {}), fullCalcOnLoad: true };
   const out = await wb.xlsx.writeBuffer();
@@ -129,6 +133,43 @@ function fitRowHeight(ws: ExcelJS.Worksheet, row: number | string, text: string,
   const needed = Math.min(409, lines * 16 + 6);
   const r = ws.getRow(Number(row));
   if (!r.height || r.height < needed) r.height = needed;
+}
+
+/** Turn on "Wrap text" for every cell holding text and raise row heights so the text fits. */
+export function wrapAllText(ws: ExcelJS.Worksheet) {
+  // Merged ranges: width of the whole range, and skip ranges that span several rows (their height is shared).
+  const mergeOf = new Map<string, { cols: number[]; multiRow: boolean }>();
+  const merges: string[] = ((ws.model as unknown as { merges?: string[] }).merges ?? []) as string[];
+  for (const m of merges) {
+    const [a, b] = m.split(":");
+    const ca = ws.getCell(a), cb = ws.getCell(b ?? a);
+    const cols: number[] = [];
+    for (let c = Number(ca.col); c <= Number(cb.col); c++) cols.push(c);
+    mergeOf.set(ca.address, { cols, multiRow: Number(cb.row) > Number(ca.row) });
+  }
+  const colWidth = (c: number) => ws.getColumn(c).width ?? 9;
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    let needed = 0;
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      if (cell.isMerged && cell.master.address !== cell.address) return;
+      const v = cell.value;
+      const str =
+        typeof v === "string" ? v : v && typeof v === "object" && "richText" in v ? v.richText.map((t) => t.text).join("") : null;
+      if (str === null || str.trim() === "") return;
+      cell.alignment = { ...(cell.alignment ?? {}), wrapText: true };
+      const m = mergeOf.get(cell.address);
+      if (m?.multiRow) return;
+      const width = (m ? m.cols : [Number(cell.col)]).reduce((t, c) => t + colWidth(c), 0);
+      const size = cell.font?.size ?? 11;
+      const charsPerLine = Math.max(4, Math.floor((width * 1.1 * 11) / size));
+      const lines = str.split("\n").reduce((t, part) => t + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+      needed = Math.max(needed, lines * size * 1.4 + 4);
+    });
+    if (needed > 0) {
+      const h = Math.min(409, needed);
+      if (!row.height || row.height < h) row.height = h;
+    }
+  });
 }
 
 function round2(n: number) {

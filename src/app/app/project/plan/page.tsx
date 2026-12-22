@@ -89,6 +89,8 @@ export default async function PlanPage() {
       comments={comments.map((c) => ({ id: c.id, target: c.target, text: c.text, status: c.status, reply: c.reply, createdAt: c.createdAt.toISOString() }))}
       revisionsLeft={limitsFor(user).revisions - p.revisionsUsed}
       revisionsTotal={limitsFor(user).revisions}
+      review={p.draft.review}
+      imported={!!p.draft.imported}
     />
   );
 }

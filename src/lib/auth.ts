@@ -75,3 +75,8 @@ export function isAdmin(u: { email: string; isAdmin: boolean }) {
   const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   return u.isAdmin || admins.includes(u.email.toLowerCase());
 }
+
+/** Where to go after login or registration. Only known in-app pages, never an outside address. */
+export function safeNext(v: unknown): string {
+  return v === "/app/check" ? "/app/check" : "/app";
+}

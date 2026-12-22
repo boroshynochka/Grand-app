@@ -205,10 +205,29 @@ export function runChecks(setup: ProjectSetup, a: Assumptions, texts: PlanTexts,
   if (m.paybackMonth === null) {
     add({ id: "payback", level: "warning", title: "Інвестиції не окупаються за строк проєкту", message: "Комісія може поставити питання щодо доцільності. Перевірте ціни та обсяги.", target: "payback" });
   }
+  // 12. Uploaded plan: taxes compared with the 2027 rules.
+  if (pnl.expectedTaxes) {
+    const theirs = TAX_SUM_ROWS.reduce((t, r) => t + sum(pnl.rows[r], pnl.term), 0);
+    const ours = TAX_SUM_ROWS.reduce((t, r) => t + sum(pnl.expectedTaxes![r], pnl.term), 0);
+    if (Math.abs(theirs - ours) > Math.max(1000, ours * 0.05)) {
+      add({
+        id: "tax-calc",
+        level: "warning",
+        title: "Податки розраховано інакше, ніж за правилами 2027 року",
+        message: `У плані податки бізнесу (рядки 60–69) за строк складають ${fmt(theirs)} грн, а за обраною системою оподаткування мають бути близько ${fmt(ours)} грн. Перевірте ставки, ЄСВ і військовий збір.`,
+        target: "pnl:60",
+      });
+    }
+  }
   if (setup.vatPayer) {
     add({ id: "vat", level: "warning", title: "Платник ПДВ", message: "Вказуйте доходи і витрати без ПДВ і не дублюйте ПДВ у розрахунках." });
   }
   return out;
+}
+
+const TAX_SUM_ROWS = [60, 61, 63, 64, 65, 67, 68, 69];
+function sum(values: number[] | undefined, term: number) {
+  return (values ?? []).slice(0, term).reduce((a, b) => a + b, 0);
 }
 
 export function hasErrors(checks: Check[]) {

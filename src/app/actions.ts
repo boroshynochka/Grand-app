@@ -4,13 +4,13 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { createUser, currentUser, endSession, startSession, verifyUser } from "@/lib/auth";
+import { createUser, currentUser, endSession, safeNext, startSession, verifyUser } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { AiError } from "@/lib/ai/client";
 import { BONUSES, GRANT_LIMITS, maxGrant, type Bonuses } from "@/lib/rules";
 import { AI_FIELD_IDS } from "@/lib/template/fields";
 import { MAX_FILE_BYTES, MAX_FILES, extractText, normalizeMime, ACCEPTED } from "@/lib/files";
-import { applyComments, createProject, getProject, limitsFor, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
+import { applyComments, createProject, getProject, importPlan, limitsFor, runDraft, runInterview, updateProject, UserError } from "@/lib/service";
 import { DEMOS } from "@/lib/demo";
 import type { ProjectSetup } from "@/lib/plan/types";
 
@@ -62,7 +62,7 @@ export async function registerAction(_: ActionState, form: FormData): Promise<Ac
     }
     return friendly(e);
   }
-  redirect("/app");
+  redirect(safeNext(form.get("next")));
 }
 
 export async function loginAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -71,7 +71,7 @@ export async function loginAction(_: ActionState, form: FormData): Promise<Actio
   const u = await verifyUser(parsed.data.email, parsed.data.password);
   if (!u) return { error: "Неправильна пошта або пароль." };
   await startSession(u.id);
-  redirect("/app");
+  redirect(safeNext(form.get("next")));
 }
 
 export async function logoutAction() {
@@ -248,4 +248,20 @@ export async function editTextAction(_: ActionState, form: FormData): Promise<Ac
   await updateProject(p.id, { draft: { ...p.draft, texts: { ...p.draft.texts, [id]: text }, updatedAt: new Date().toISOString() } });
   revalidatePath("/app/project/plan");
   return { ok: "Збережено" };
+}
+
+// ---------- "Перевірити мій": upload an existing plan ----------
+
+export async function importPlanAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const u = await userOrRedirect();
+  const f = form.get("file");
+  if (!(f instanceof File) || f.size === 0) return { error: "Оберіть файл бізнес-плану (.xlsx)." };
+  if (!/\.xlsx$/i.test(f.name)) return { error: "Потрібен файл Excel у форматі .xlsx (офіційний шаблон бізнес-плану)." };
+  if (f.size > MAX_FILE_BYTES) return { error: "Файл більший за 4 МБ." };
+  try {
+    await importPlan(u.id, await f.arrayBuffer());
+  } catch (e) {
+    return friendly(e);
+  }
+  redirect("/app/project/plan");
 }

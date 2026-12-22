@@ -8,6 +8,9 @@ import { buildPnl } from "../plan/pnl";
 import { computeMetrics } from "../plan/metrics";
 import { financialFacts } from "../plan/financialTexts";
 import type { Draft } from "../plan/types";
+import { runChecks } from "../plan/checks";
+import { AI_FIELDS } from "../template/fields";
+import type { Review } from "../plan/types";
 import type { Comment, InterviewRound, Project } from "../db/schema";
 import type { Prep, RevisionResult } from "./steps";
 
@@ -53,5 +56,32 @@ export function mockPrep(): Prep {
     strengths: [],
     weakPoints: [],
     questions: [],
+  };
+}
+
+/** Fields where a short answer is normal (a month, a number of months, a place). */
+const SHORT_OK = new Set(["scheduleStart", "scheduleEnd", "breakEven", "location"]);
+
+/** Demo mode: the check of an uploaded plan is built from the app's own checks and simple text rules, without AI. */
+export function mockReview(p: Project): Review {
+  const d = p.draft!;
+  const pnl = buildPnl(p.setup, d.assumptions, d.imported);
+  const m = computeMetrics(p.setup, d.assumptions, pnl);
+  const checks = runChecks(p.setup, d.assumptions, d.texts, pnl, m);
+  const issues: Review["issues"] = [];
+  for (const c of checks) {
+    if (c.level === "ok" || c.id === "required") continue;
+    issues.push({ target: c.target?.startsWith("pnl") ? "pnl" : c.target ?? "general", severity: c.level === "error" ? "error" : "warning", problem: c.title, fix: c.message });
+  }
+  for (const f of AI_FIELDS) {
+    const t = (d.texts[f.id] ?? "").trim();
+    if (!t) issues.push({ target: f.id, severity: "error", problem: `Поле «${f.label}» порожнє`, fix: f.hint });
+    else if (t.length < 60 && !SHORT_OK.has(f.id)) issues.push({ target: f.id, severity: "tip", problem: `Поле «${f.label}» дуже коротке`, fix: `Додайте конкретики й цифр. ${f.hint}` });
+  }
+  const errors = issues.filter((i) => i.severity === "error").length;
+  return {
+    summary: `Демо-режим без ШІ: план перевірено автоматичними правилами застосунку. Знайдено помилок: ${errors}, інших зауважень: ${issues.length - errors}. Коли буде підключено ШІ, перевірка оцінить і зміст текстів.`,
+    issues: issues.slice(0, 20),
+    createdAt: new Date().toISOString(),
   };
 }

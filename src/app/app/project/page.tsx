@@ -32,6 +32,13 @@ export default async function ProjectPage() {
         {p.draft && <Link href="/app/project/plan" className="btn-secondary">Перейти до плану →</Link>}
       </div>
 
+      {p.draft?.imported && (
+        <p className="rounded-lg bg-brand-light p-4 text-sm">
+          Це план із вашого файлу. Його можна доопрацьовувати на сторінці плану. Кнопка «Створити чернетку заново» напише новий план з відповідей нижче і замінить
+          завантажений.
+        </p>
+      )}
+
       {p.demoId && (
         <p className="rounded-lg bg-brand-light p-4 text-sm">
           Це демо-проєкт вигаданого бізнесу. Відповідати не обов’язково: натисніть «Створити чернетку плану», щоб побачити готовий результат.

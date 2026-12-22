@@ -9,7 +9,8 @@ import { DEMOS, demoById } from "./demo";
 import { buildPnl } from "./plan/pnl";
 import { computeMetrics } from "./plan/metrics";
 import { runChecks } from "./plan/checks";
-import type { ProjectSetup } from "./plan/types";
+import type { Draft, ProjectSetup, Review } from "./plan/types";
+import { PlanFileError, readPlan } from "./import/readPlan";
 import { isAdmin } from "./auth";
 
 export const LIMITS = {
@@ -116,10 +117,41 @@ export async function interviewPrep(p: Project) {
 
 export function evaluate(p: Project) {
   if (!p.draft) return null;
-  const pnl = buildPnl(p.setup, p.draft.assumptions);
+  const pnl = buildPnl(p.setup, p.draft.assumptions, p.draft.imported);
   const metrics = computeMetrics(p.setup, p.draft.assumptions, pnl);
   const checks = runChecks(p.setup, p.draft.assumptions, p.draft.texts, pnl, metrics);
   return { pnl, metrics, checks };
 }
 
 export class UserError extends Error {}
+
+/** "Перевірити мій": turn an uploaded plan into this account's project, then check it. */
+export async function importPlan(userId: string, file: ArrayBuffer): Promise<Project> {
+  if (await getProject(userId)) throw new UserError("У вас уже є проєкт. Один обліковий запис — один проєкт: видаліть поточний у налаштуваннях, щоб перевірити інший план.");
+  let plan;
+  try {
+    plan = await readPlan(file);
+  } catch (e) {
+    if (e instanceof PlanFileError) throw new UserError(e.message);
+    throw e;
+  }
+  const created = await createProject(userId, "Мій бізнес-план (перевірка)", plan.setup);
+  if (!created) throw new UserError("У вас уже є проєкт.");
+  const draft: Draft = { assumptions: plan.assumptions, texts: plan.texts, imported: plan.imported, version: 1, updatedAt: new Date().toISOString() };
+  let p: Project = { ...created, draft };
+  await updateProject(p.id, { draft });
+  let review: Review;
+  if (aiEnabled()) {
+    try {
+      review = await ai.reviewPlan(p, []);
+    } catch (e) {
+      console.error("review failed", e);
+      review = { ...mock.mockReview(p), summary: "Не вдалося виконати перевірку ШІ, тому показано лише автоматичні перевірки застосунку. Спробуйте пізніше або коментуйте поля, щоб ШІ доопрацював план." };
+    }
+  } else {
+    review = mock.mockReview(p);
+  }
+  p = { ...p, draft: { ...draft, review } };
+  await updateProject(p.id, { draft: p.draft });
+  return p;
+}

@@ -3,11 +3,16 @@
 // browser view shows exactly what Excel will calculate.
 
 import { DEPRECIATION_MONTHS, TAX, spendCategory } from "../rules";
-import { COST_ROW_NUMBER, type Assumptions, type ProjectSetup } from "./types";
+import { COST_ROW_NUMBER, type Assumptions, type ImportedPnl, type ProjectSetup } from "./types";
 
 export const MONTHS = 60;
 
 /** Input rows the app writes into the template (columns E..BL). */
+/** Input rows of an uploaded plan used as they are (income, costs, depreciation, salaries). */
+export const IMPORTED_BASE_ROWS = [15, 16, 17, 18, 19, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 48, 49];
+/** Tax rows; for an uploaded plan the app also calculates them itself to compare. */
+export const TAX_ROWS = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69];
+
 export const INPUT_ROWS = [15, 16, 17, 18, 19, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69] as const;
 
 export const ROW_LABELS: Record<number, string> = {
@@ -71,6 +76,8 @@ export interface Pnl {
   rows: Record<number, number[]>;
   /** column C descriptions */
   descriptions: Record<number, string>;
+  /** For an uploaded plan: tax rows 60–69 as the app would calculate them from the plan's income and costs. */
+  expectedTaxes?: Record<number, number[]>;
   openingCash: number;
   /** One-off investment spending per month (grant + own), part of row 72 */
   investmentByMonth: number[];
@@ -98,7 +105,7 @@ export function productPrice(p: Assumptions["products"][number], m: number): num
   return p.price * Math.pow(1 + (p.priceGrowthPerYear || 0), year);
 }
 
-export function buildPnl(setup: ProjectSetup, a: Assumptions): Pnl {
+export function buildPnl(setup: ProjectSetup, a: Assumptions, imported?: ImportedPnl): Pnl {
   const term = setup.term;
   const rows: Record<number, number[]> = {};
   for (const r of [14, 15, 16, 17, 18, 19, 27, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 52, 53, 54, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 76, 78]) {
@@ -177,6 +184,15 @@ export function buildPnl(setup: ProjectSetup, a: Assumptions): Pnl {
 
   // Business taxes.
   const vatRate = setup.vatPayer ? TAX.group3RateVat : TAX.group3Rate;
+  // Uploaded plan: the applicant's own income, cost and salary rows replace the calculated ones.
+  if (imported) {
+    for (const r of IMPORTED_BASE_ROWS) {
+      const v = imported.rows[r];
+      if (v) rows[r] = Array.from({ length: MONTHS }, (_, i) => (i < term ? v[i] ?? 0 : 0));
+    }
+    for (const [r, text] of Object.entries(imported.descriptions)) if (text) descriptions[Number(r)] = text;
+  }
+
   for (let m = 1; m <= term; m++) {
     const i = m - 1;
     const income = rows[16][i] + rows[17][i] + rows[18][i] + rows[19][i];
@@ -237,6 +253,16 @@ export function buildPnl(setup: ProjectSetup, a: Assumptions): Pnl {
     }
   }
 
+  let expectedTaxes: Record<number, number[]> | undefined;
+  if (imported) {
+    expectedTaxes = {};
+    for (const r of TAX_ROWS) {
+      expectedTaxes[r] = [...rows[r]];
+      const v = imported.rows[r];
+      if (v) rows[r] = Array.from({ length: MONTHS }, (_, i) => (i < term ? v[i] ?? 0 : 0));
+    }
+  }
+
   let cumTax = 0;
   let cash = a.openingCash || 0;
   for (let m = 1; m <= MONTHS; m++) {
@@ -256,7 +282,7 @@ export function buildPnl(setup: ProjectSetup, a: Assumptions): Pnl {
     cash = rows[78][i];
   }
 
-  return { term, rows, descriptions, openingCash: a.openingCash || 0, investmentByMonth };
+  return { term, rows, descriptions, openingCash: a.openingCash || 0, investmentByMonth, expectedTaxes };
 }
 
 function sumRows(rows: Record<number, number[]>, list: number[], i: number) {

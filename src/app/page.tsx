@@ -36,7 +36,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={user ? "/app" : "/register"} className="btn-primary px-6 py-3 text-base">Створити новий</Link>
-            <CheckPlanButton className="btn-secondary px-6 py-3 text-base" />
+            <CheckPlanButton className="btn-secondary px-6 py-3 text-base" loggedIn={!!user} />
           </div>
         </section>
 
